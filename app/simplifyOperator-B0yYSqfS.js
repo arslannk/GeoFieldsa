@@ -1,0 +1,1 @@
+import{isSimpleAsFeature as o,execute as u,supportsCurves as c}from"./operatorSimplify-BZ4JbfDZ.js";import{cU as e,cS as a,cR as t,cV as n}from"./index-CvmZwoNo.js";function i(s){let r=a(s);return n(u(t(s),e(r),!1),r)}function l(s){return o(t(s),e(a(s)),!1)}c();export{i as l,l as p};

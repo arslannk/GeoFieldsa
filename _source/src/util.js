@@ -1,0 +1,144 @@
+// Small UI + formatting helpers shared across the app.
+
+export const $ = (sel, root = document) => root.querySelector(sel);
+export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+
+export function esc(v) {
+  return String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+}
+
+let toastTimer;
+export function toast(msg, isErr = false, ms = 2600) {
+  const t = $("#toast");
+  t.textContent = msg;
+  t.classList.toggle("err", isErr);
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (t.hidden = true), ms);
+}
+
+// ---------- Modal dialogs (replace alert/confirm/prompt, which look bad in a home-screen app) ----------
+function openModal(title, bodyHtml, actions) {
+  return new Promise((resolve) => {
+    $("#modalTitle").textContent = title;
+    $("#modalBody").innerHTML = bodyHtml;
+    const box = $("#modalActions");
+    box.innerHTML = "";
+    actions.forEach((a) => {
+      const b = document.createElement("button");
+      b.className = "btn " + (a.cls || "");
+      b.textContent = a.label;
+      b.onclick = () => {
+        const val = a.value === "__input" ? $("#modalBody input, #modalBody textarea")?.value : a.value;
+        $("#modal").hidden = true;
+        resolve(val);
+      };
+      box.appendChild(b);
+    });
+    $("#modal").hidden = false;
+    const inp = $("#modalBody input");
+    if (inp) setTimeout(() => inp.focus(), 50);
+  });
+}
+export const confirmDialog = (title, msg, okLabel = "Haan", danger = false) =>
+  openModal(title, `<p>${esc(msg)}</p>`, [
+    { label: "Cancel", value: false },
+    { label: okLabel, value: true, cls: danger ? "danger solid" : "primary" },
+  ]);
+export const promptDialog = (title, value = "", placeholder = "") =>
+  openModal(title, `<input type="text" value="${esc(value)}" placeholder="${esc(placeholder)}" />`, [
+    { label: "Cancel", value: null },
+    { label: "OK", value: "__input", cls: "primary" },
+  ]);
+export const infoDialog = (title, html) => openModal(title, html, [{ label: "OK", value: true, cls: "primary" }]);
+
+// ---------- Formatting ----------
+export function fmtLength(m) {
+  if (m == null || isNaN(m)) return "—";
+  if (m < 1000) return `${m.toFixed(m < 10 ? 2 : 1)} m`;
+  return `${(m / 1000).toFixed(3)} km`;
+}
+export function fmtArea(m2) {
+  if (m2 == null || isNaN(m2)) return "—";
+  if (m2 < 10000) return `${m2.toFixed(1)} m²`;
+  if (m2 < 1e6) return `${(m2 / 10000).toFixed(3)} ha (${Math.round(m2).toLocaleString("en")} m²)`;
+  return `${(m2 / 1e6).toFixed(3)} km² (${(m2 / 10000).toFixed(1)} ha)`;
+}
+export function fmtDuration(s) {
+  s = Math.max(0, Math.round(s));
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), ss = s % 60;
+  return (h ? `${h}:` : "") + `${String(m).padStart(h ? 2 : 1, "0")}:${String(ss).padStart(2, "0")}`;
+}
+export function fmtDate(ms) {
+  if (!ms) return "—";
+  const d = new Date(ms);
+  return d.toLocaleString("en-GB", { year: "numeric", month: "short", day: "2-digit", hour: "2-digit", minute: "2-digit" });
+}
+export function fmtBytes(b) {
+  if (!b && b !== 0) return "—";
+  if (b < 1024) return `${b} B`;
+  if (b < 1048576) return `${(b / 1024).toFixed(1)} KB`;
+  if (b < 1073741824) return `${(b / 1048576).toFixed(1)} MB`;
+  return `${(b / 1073741824).toFixed(2)} GB`;
+}
+function dms(v, pos, neg) {
+  const a = Math.abs(v);
+  const d = Math.floor(a);
+  const mFloat = (a - d) * 60;
+  const m = Math.floor(mFloat);
+  const s = (mFloat - m) * 60;
+  return `${d}°${String(m).padStart(2, "0")}'${s.toFixed(2).padStart(5, "0")}"${v >= 0 ? pos : neg}`;
+}
+export function fmtCoord(lat, lon, format = "dd") {
+  if (lat == null || lon == null) return "—";
+  if (format === "dms") return `${dms(lat, "N", "S")}  ${dms(lon, "E", "W")}`;
+  return `${lat.toFixed(6)}, ${lon.toFixed(6)}`;
+}
+
+// Great-circle distance in metres (used for live GPS track stats).
+export function haversine(lon1, lat1, lon2, lat2) {
+  const R = 6371008.8, toR = Math.PI / 180;
+  const dLat = (lat2 - lat1) * toR, dLon = (lon2 - lon1) * toR;
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * toR) * Math.cos(lat2 * toR) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(a));
+}
+
+// SQL timestamp literal in UTC for a local Date (client-side FeatureLayer dates are epoch ms / UTC).
+export function sqlTimestamp(d) {
+  const p = (n) => String(n).padStart(2, "0");
+  return `timestamp '${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}:${p(d.getUTCSeconds())}'`;
+}
+
+export function safeName(s) {
+  return String(s || "file").replace(/[^\p{L}\p{N} ._-]+/gu, "_").slice(0, 80) || "file";
+}
+
+export function extFromMime(type = "") {
+  const map = {
+    "image/jpeg": "jpg", "image/png": "png", "image/heic": "heic", "image/heif": "heif", "image/webp": "webp", "image/gif": "gif",
+    "video/quicktime": "mov", "video/mp4": "mp4", "video/webm": "webm",
+    "audio/mp4": "m4a", "audio/aac": "aac", "audio/mpeg": "mp3", "audio/webm": "webm", "audio/wav": "wav", "audio/x-m4a": "m4a",
+  };
+  return map[type.split(";")[0]] || "bin";
+}
+
+// Share (iOS share sheet: Save to Files, AirDrop, WhatsApp…) or download as fallback.
+export async function shareOrDownload(blob, filename) {
+  const file = new File([blob], filename, { type: blob.type || "application/octet-stream" });
+  try {
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file], title: filename });
+      return;
+    }
+  } catch (e) {
+    if (e && e.name === "AbortError") return;
+  }
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+}

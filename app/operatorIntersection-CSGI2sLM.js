@@ -1,0 +1,1 @@
+import{fk as c,dj as u}from"./index-CvmZwoNo.js";const t=new c;function f(e,r){return t.accelerateGeometry(e,r,1)}function l(e,r,n){return t.execute(e,r,n,null)}function i(e,r,n,o){let a=t.executeMany(new u(e),new u([r]),n,null,o);return Array.from(a)}function p(){return t.supportsCurves()}export{f as accelerateGeometry,l as execute,i as executeMany,p as supportsCurves};

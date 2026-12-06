@@ -1,0 +1,1 @@
+import{j6 as r,dj as s}from"./index-CvmZwoNo.js";const t=new r;function a(e,n,u){return t.execute(e,n,u,null)}function c(e,n){return t.executeMany(new s(e),n,null).next()}function p(){return t.supportsCurves()}export{a as execute,c as executeMany,p as supportsCurves};

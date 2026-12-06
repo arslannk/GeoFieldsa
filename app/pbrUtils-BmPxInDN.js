@@ -1,0 +1,1 @@
+import{b4 as i,eh as e,ei as a}from"./index-CvmZwoNo.js";function m({normalTexture:n,metallicRoughnessTexture:o,metallicFactor:l,roughnessFactor:u,emissiveTexture:t,emissiveFactor:r,occlusionTexture:s}){return n==null&&o==null&&t==null&&(r==null||i(r,a))&&s==null&&(u==null||u===1)&&(l==null||l===1)}const x=e(1,1,.5),T=e(0,.6,.2),h=e(0,1,.2);export{T as a,x as i,h as o,m as r};

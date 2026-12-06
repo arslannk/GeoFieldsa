@@ -1,0 +1,1 @@
+import{k1 as r,j4 as i,i7 as o,en as u}from"./index-CvmZwoNo.js";const a=new r;function s(e,t,n){return a.execute(e,t,n)}function c(e,t){let n=i(e);return s(n.getGeometry(),o(t),n.getSpatialReference())}function f(e,t){return u("json.disjointOperator","execute","disjointExecute"),c(e,t)}export{c as disjointExecute,f as execute};
