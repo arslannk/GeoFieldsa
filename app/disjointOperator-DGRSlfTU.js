@@ -1,1 +1,0 @@
-import{mh as r,lx as o,kn as i,bY as u}from"./index-B_8_kMRm.js";const a=new r;function s(e,t,n){return a.execute(e,t,n)}function c(e,t){let n=o(e);return s(n.getGeometry(),i(t),n.getSpatialReference())}function f(e,t){return u("json.disjointOperator","execute","disjointExecute"),c(e,t)}export{c as disjointExecute,f as execute};

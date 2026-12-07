@@ -102,7 +102,7 @@ export async function exportZip(withMedia) {
     zip.file(`${safeName(fc.name)}.geojson`, JSON.stringify(fcToGeoJSON(fc, recs, attsBy, withMedia ? folderOf : null), null, 1));
     zip.file(`kml/${safeName(fc.name)}.kml`, fcToKml(fc, recs));
     addShapefile(zip, "shapefile/", fc, recs);
-    if (withMedia) recs.forEach((r) => (attsBy[r.uid] || []).forEach((a) => zip.file(`attachments/${folderOf(fc, r)}/${a.name}`, a.blob)));
+    if (withMedia) recs.forEach((r) => (attsBy[r.uid] || []).filter((a) => a.blob).forEach((a) => zip.file(`attachments/${folderOf(fc, r)}/${a.name}`, a.blob)));
   }
   zip.file("schema.json", JSON.stringify(schema, null, 1));
   const done = tracks.filter((t) => t.status === "done");
@@ -139,6 +139,7 @@ export async function openMorePanel() {
         <button class="btn primary" id="mList">Mera data (list)</button>
         <button class="btn" id="mZip">Export ZIP (Shapefile + GeoJSON + KML + GPX + media)</button>
         <button class="btn" id="mZipLite">Export ZIP (bina media)</button>
+        <button class="btn" id="mTeam">👥 Team sync (sab devices / team members)</button>
         <button class="btn" id="mSign">ArcGIS account</button>
         <button class="btn" id="mSettings">Settings</button>
         <button class="btn" id="mOffline">App offline ke liye download karein</button>
@@ -153,6 +154,7 @@ export async function openMorePanel() {
       $("#mZip").onclick = () => exportZip(true);
       $("#mZipLite").onclick = () => exportZip(false);
       $("#mSign").onclick = () => openSignIn(openMorePanel, openMorePanel);
+      $("#mTeam").onclick = async () => { const { openTeam } = await import("./team.js"); openTeam(openMorePanel); };
       $("#mSettings").onclick = () => openSettings();
       $("#mOffline").onclick = () => downloadAppForOffline();
     },
@@ -195,9 +197,10 @@ function openSettings() {
         toast("Settings save ho gayin");
       };
       $("#sWipe").onclick = async () => {
-        if (!(await confirmDialog("Sab data delete?", "Tamam feature classes, features, attachments, tracks, layers aur offline imagery is phone se delete ho jayengi. Pehle Export kar lein.", "Delete all", true))) return;
+        if (!(await confirmDialog("Sab data delete?", "Tamam feature classes, features, attachments, tracks, bookmarks, layers aur offline imagery is phone se delete ho jayengi. Pehle Export kar lein. (Team server par jo data ja chuka hai wo wahan rahega aur sign in par wapas aa jayega.)", "Delete all", true))) return;
         if (!(await confirmDialog("Pakka?", "Ye wapas nahi ho sakta.", "Haan, delete", true))) return;
-        for (const s of ["features", "attachments", "tracks", "layers", "offline", "fclasses", "tilepacks", "blobs", "livequeue"]) await db.clear(s);
+        for (const s of ["features", "attachments", "tracks", "layers", "offline", "fclasses", "tilepacks", "blobs", "livequeue", "bookmarks", "syncdel"]) await db.clear(s);
+        for (const k of await db.keys("kv")) if (/^(sync\.|cloud\.lastUser)/.test(String(k))) await db.rawDel("kv", k);
         await db.kvSet("seeded", false);
         location.reload();
       };

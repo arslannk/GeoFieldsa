@@ -30,6 +30,14 @@ export async function loadBookmarks() {
   const all = await db.all("bookmarks");
   if (all.length) await addToLayer(all);
 }
+export async function reloadBookmarks() {
+  if (!S.bookmarksLayer) return;
+  const oids = [...bmOids.values()];
+  if (oids.length) await S.bookmarksLayer.applyEdits({ deleteFeatures: oids.map((objectId) => ({ objectId })) });
+  bmOids.clear();
+  const all = await db.all("bookmarks");
+  if (all.length) await addToLayer(all);
+}
 async function addToLayer(list) {
   const r = await S.bookmarksLayer.applyEdits({ addFeatures: list.map((b) => new Graphic({ geometry: new Point({ x: b.lon, y: b.lat, spatialReference: WGS84 }), attributes: { bid: b.id, name: b.name, note: b.note || null, source: b.source || "app", created: b.created } })) });
   r.addFeatureResults.forEach((res, i) => bmOids.set(list[i].id, res.objectId));
@@ -175,7 +183,7 @@ export async function openBookmarks(search = "") {
       <input type="search" id="bmSearch" placeholder="Bookmarks mein search…" value="${esc(search)}" />
       <div class="list" style="margin-top:8px">${list.slice(0, 400).map((b) => `
         <div class="item tap" data-id="${esc(b.id)}"><div class="gicon" style="color:#d97706">★</div>
-          <div class="body"><div class="t">${esc(b.name)}</div><div class="s">${b.lat.toFixed(5)}, ${b.lon.toFixed(5)}${b.source === "google" ? " • Google" : ""}${b.note ? ` • ${esc(b.note)}` : ""}</div></div>
+          <div class="body"><div class="t">${esc(b.name)}</div><div class="s">${b._remote ? `👥 ${esc(b._ownerName || "Team")} • ` : b.shared ? "Shared • " : ""}${b.lat.toFixed(5)}, ${b.lon.toFixed(5)}${b.source === "google" ? " • Google" : ""}${b.note ? ` • ${esc(b.note)}` : ""}</div></div>
           <button class="btn sm" data-act="menu">⋯</button></div>`).join("") || `<div class="item"><div class="muted">Koi bookmark nahi.</div></div>`}</div>
       <div class="sec">Import</div>
       <button class="btn" id="bmImport" style="width:100%">Google Maps saved places / KML / GPX / CSV import</button>
@@ -200,7 +208,8 @@ export async function openBookmarks(search = "") {
         const b = list.find((x) => x.id === it.dataset.id);
         it.onclick = async (e) => {
           if (!e.target.closest("[data-act]")) return goToBookmark(b);
-          const act = await choiceDialog(b.name, [{ label: "Rename", value: "ren" }, { label: "Note likhein", value: "note" }, { label: "Share", value: "share" }, { label: "Delete", value: "del" }]);
+          const act = await choiceDialog(b.name, b._remote ? [{ label: "Share", value: "share" }] : [{ label: "Rename", value: "ren" }, { label: "Note likhein", value: "note" }, { label: b.shared ? "Team sharing band karein" : "Team ke saath share karein", value: "team" }, { label: "Share", value: "share" }, { label: "Delete", value: "del" }]);
+          if (act === "team") { b.shared = !b.shared; await db.put("bookmarks", b); toast(b.shared ? "Bookmark team ke saath share hoga" : "Bookmark private"); }
           if (act === "ren") { const n = await promptDialog("Naya naam", b.name); if (n) { b.name = n.trim(); await db.put("bookmarks", b); await removeFromLayer(b.id); await addToLayer([b]); } }
           if (act === "note") { const n = await promptDialog("Note", b.note || ""); if (n !== null) { b.note = n; await db.put("bookmarks", b); await removeFromLayer(b.id); await addToLayer([b]); } }
           if (act === "share") { const { shareLocationText } = await import("./share.js"); shareLocationText({ lat: b.lat, lon: b.lon, label: b.name }); }

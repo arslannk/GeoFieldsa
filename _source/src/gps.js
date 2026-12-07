@@ -137,6 +137,13 @@ export async function loadTracks() {
   return tracks.find((t) => t.status === "recording");
 }
 
+export async function reloadTracks() {
+  const ids = [...S.oids].filter(([, v]) => v.fcId === "tracks");
+  if (ids.length) await S.tracksLayer.applyEdits({ deleteFeatures: ids.map(([, v]) => ({ objectId: v.oid })) });
+  ids.forEach(([k]) => S.oids.delete(k));
+  await loadTracks();
+}
+
 let recTimer = null;
 let lastPersist = 0;
 function recActiveSeconds(r) {
@@ -273,7 +280,7 @@ export async function openTrackPanel() {
       <div class="sec">Saved tracks (${tracks.length})</div>
       <div class="list">${tracks.map((t) => `
         <div class="item tap" data-uid="${esc(t.uid)}">
-          <div class="body"><div class="t">${esc(t.name)}</div><div class="s">${fmtDate(t.started_at)} • ${fmtLength(t.distance_m)} • ${fmtDuration(t.duration_s)}</div></div>
+          <div class="body"><div class="t">${esc(t.name)}</div><div class="s">${t._remote ? `👥 ${esc(t._ownerName || "Team")} • ` : t.shared ? "Shared • " : ""}${fmtDate(t.started_at)} • ${fmtLength(t.distance_m)} • ${fmtDuration(t.duration_s)}</div></div>
           <button class="btn sm" data-act="share">Share</button>
           <button class="btn sm" data-act="menu">•••</button>
         </div>`).join("") || `<div class="item"><div class="muted">Abhi koi track nahi.</div></div>`}</div>
@@ -339,10 +346,12 @@ export async function openTrackDetail(trackUid, onBack = openTrackPanel) {
   if (!t) return;
   const avg = t.duration_s > 0 ? (t.distance_m / t.duration_s) * 3.6 : 0;
   const alts = t.points.map((p) => p[4]).filter((a) => a != null);
+  const ro = !!t._remote;
   showSheet({
     title: t.name,
     onBack,
     html: `
+      ${ro ? `<div class="note">👥 <b>${esc(t._ownerName || "Team member")}</b> ka shared track (read-only).</div>` : ""}
       <dl class="kv">
         <dt>Start</dt><dd>${fmtDate(t.started_at)}</dd><dt>End</dt><dd>${fmtDate(t.ended_at)}</dd>
         <dt>Distance</dt><dd>${fmtLength(t.distance_m)}</dd><dt>Duration</dt><dd>${fmtDuration(t.duration_s)}</dd>
@@ -356,9 +365,10 @@ export async function openTrackDetail(trackUid, onBack = openTrackPanel) {
         <button class="btn" id="tKml">KML export</button>
         <button class="btn" id="tGpx">GPX export</button>
         <button class="btn" id="tLine">Line feature banayein</button>
-        <button class="btn" id="tRename">Rename</button>
-        <button class="btn danger" id="tDel">Delete</button>
-      </div>`,
+        ${ro ? "" : `<button class="btn" id="tRename">Rename</button>
+        <button class="btn danger" id="tDel">Delete</button>`}
+      </div>
+      ${ro ? "" : `<label class="row" style="margin-top:12px"><label class="switch"><input type="checkbox" id="tTeam" ${t.shared ? "checked" : ""}><span></span></label><span>Team ke saath share (sab members ke map par)</span></label>`}`,
     bind: () => {
       zoomToTrack(t);
       $("#tShare").onclick = () => shareTrack(t);
@@ -367,10 +377,18 @@ export async function openTrackDetail(trackUid, onBack = openTrackPanel) {
       $("#tGpx").onclick = () => shareOrDownload(new Blob([trackToGpx([t])], { type: "application/gpx+xml" }), `${safeName(t.name)}.gpx`);
       $("#tKml").onclick = () => shareOrDownload(new Blob([trackToKml([t])], { type: "application/vnd.google-earth.kml+xml" }), `${safeName(t.name)}.kml`);
       $("#tLine").onclick = async () => {
-        const lineFcs = [...S.fcs.values()].filter((f) => f.geometryType === "polyline");
+        const lineFcs = [...S.fcs.values()].filter((f) => f.geometryType === "polyline" && !f._remote);
         if (!lineFcs.length) return toast("Pehle ek Line feature class banayein", true);
         const fcId = lineFcs.length === 1 ? lineFcs[0].id : await pickFc(lineFcs);
         if (fcId) openFeatureForm({ isNew: true, fcId, geometry: trackPolyline(t.points) });
+      };
+      if (ro) return;
+      $("#tTeam").onchange = async (e) => {
+        const cur = await db.get("tracks", t.uid);
+        cur.shared = e.target.checked;
+        await db.put("tracks", cur);
+        t.shared = cur.shared;
+        toast(cur.shared ? "Track team ke saath share hoga" : "Track private");
       };
       $("#tRename").onclick = async () => {
         const n = await promptDialog("Naya naam", t.name);

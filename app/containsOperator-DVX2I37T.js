@@ -1,0 +1,1 @@
+import{r}from"./operatorContains-CcrVkeIj.js";import{lE as a,ku as o,c3 as c}from"./index-CqAIUBfZ.js";function i(e,t){let n=a(e);return r(n.getGeometry(),o(t),n.getSpatialReference())}function f(e,t){return c("json.containsOperator","execute","containsExecute"),i(e,t)}export{i as containsExecute,f as execute};

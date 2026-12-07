@@ -1,0 +1,1 @@
+import{aC as u,f_ as l,ft as s,bs as m}from"./index-CqAIUBfZ.js";function e(t,f,r,n){return t==null?!1:u(f,n)?(l(r,t),!0):(a[0]=t[0],a[1]=t[1],a[2]=0,!s(a,f,0,a,n,0)||(r[0]=a[0],r[1]=a[1],a[0]=t[2],a[1]=t[3],a[2]=0,!s(a,f,0,a,n,0))?!1:(r[2]=a[0],r[3]=a[1],!0))}const a=m();export{e as i};

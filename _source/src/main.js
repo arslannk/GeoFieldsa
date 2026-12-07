@@ -140,6 +140,8 @@ async function init() {
     }
   }
   resumeLiveIfOn();
+  import("./team.js").then(({ initTeam }) => initTeam()).catch((e) => console.warn("team sync", e));
+  window.GeoFieldDb = db; // inspection from Safari Web Inspector
 
   if ("serviceWorker" in navigator && import.meta.env.PROD) {
     navigator.serviceWorker.register("sw.js").catch((e) => console.warn("SW", e));
@@ -258,9 +260,9 @@ function bindUi() {
   $("#btnPointAtCenter").onclick = () => {
     const c = toGeo(S.view.center);
     setCenterMode(false);
-    const pts = [...S.fcs.values()].filter((f) => f.geometryType === "point");
+    const pts = [...S.fcs.values()].filter((f) => f.geometryType === "point" && !f._remote);
     if (!pts.length) return toast("Pehle ek Point feature class banayein", true);
-    const fcId = S.lastPointFc && S.fcs.has(S.lastPointFc) ? S.lastPointFc : pts[0].id;
+    const fcId = S.lastPointFc && S.fcs.has(S.lastPointFc) && !S.fcs.get(S.lastPointFc)._remote ? S.lastPointFc : pts[0].id;
     addPointAt(fcId, c.x, c.y);
   };
   $("#btnUndo").onclick = () => S.svm.undo();

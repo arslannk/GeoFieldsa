@@ -317,7 +317,8 @@ export async function openToc() {
         <button class="btn" id="tocBm">Basemap</button>
       </div>
       <label class="row" style="margin-bottom:8px"><label class="switch"><input type="checkbox" id="tocLabels" ${S.settings.labels ? "checked" : ""}><span></span></label><span>Labels on map</span></label>
-      ${group("Feature classes", fcs.map((fc) => row(`fc:${fc.id}`, fc.visible !== false, swatchHtml(fc.geometryType, fc.symbol), fc.name, `${GEOM_LABEL[fc.geometryType]} • ${counts[fc.id]} features`)).join(""))}
+      ${group("Feature classes", fcs.filter((fc) => !fc._remote).map((fc) => row(`fc:${fc.id}`, fc.visible !== false, swatchHtml(fc.geometryType, fc.symbol), fc.name, `${GEOM_LABEL[fc.geometryType]} • ${counts[fc.id]} features${fc.shared ? " • 👥 Shared" : ""}`)).join(""))}
+      ${fcs.some((fc) => fc._remote) ? group("Team data (shared)", fcs.filter((fc) => fc._remote).map((fc) => row(`fc:${fc.id}`, fc.visible !== false, swatchHtml(fc.geometryType, fc.symbol), fc.name, `${GEOM_LABEL[fc.geometryType]} • ${counts[fc.id]} features • 👥 ${esc(fc._ownerName || "")}`)).join("")) : ""}
       ${S.bookmarksLayer ? group("Bookmarks", row("bookmarks", S.bookmarksLayer.visible, `<span style="color:#d97706;font-size:20px">★</span>`, "Bookmarks", "Saved places")) : ""}
       ${group("GPS tracks", row("tracks", S.tracksLayer.visible, `<svg viewBox="0 0 24 24" class="sw-ico"><path d="M3 18 L9 10 L14 15 L21 5" stroke="#c026d3" stroke-width="3" fill="none" stroke-dasharray="4 3"/></svg>`, "My Tracks", `${trackCount} tracks`))}
       ${group("Imported layers", S.offline.map((o) => row(`off:${o.rec.id}`, o.layer.visible, o.rec.symbol ? swatchHtml(o.rec.geometryType, o.rec.symbol) : "▤", o.rec.title, `${o.rec.kind === "geojson" ? "Imported" : "Offline copy"} • ${fmtDate(o.rec.created)}`)).join(""))}
@@ -368,13 +369,16 @@ async function openLayerProps(key) {
       tall: true,
       html: `
         <div class="row" style="margin-bottom:8px">${swatchHtml(fc.geometryType, fc.symbol)}<span class="muted">${GEOM_LABEL[fc.geometryType]} • ${fc.fields.length} fields • ${fc.fields.map((f) => esc(f.alias || f.name)).join(", ")}</span></div>
+        ${fc._remote
+          ? `<div class="note">👥 <b>${esc(fc._ownerName || "Team member")}</b> ki shared layer. Data sirf owner badal sakta hai; symbology/labels aap apni device par badal sakte hain.</div>`
+          : `<label class="row" style="margin:4px 0 10px"><label class="switch"><input type="checkbox" id="lpTeam" ${fc.shared ? "checked" : ""}><span></span></label><span><b>Team ke saath share</b><br><span class="muted">On: is layer ke features sab approved members ko dikhenge (jo feature "Private" set hai wo nahi). Off: sirf aap ki devices.</span></span></label>`}
         <div class="grid2">
           <button class="btn" data-a="zoom">Zoom to layer</button>
           <button class="btn" data-a="table">Attribute table</button>
           <button class="btn" data-a="sym">Symbology</button>
           <button class="btn" data-a="labels">Labels</button>
-          <button class="btn" data-a="fields">Fields / CRS</button>
-          <button class="btn" data-a="draw">Draw feature</button>
+          ${fc._remote ? "" : `<button class="btn" data-a="fields">Fields / CRS</button>
+          <button class="btn" data-a="draw">Draw feature</button>`}
           <button class="btn" data-a="shp">Shapefile export</button>
           <button class="btn" data-a="export">GeoJSON export</button>
           <button class="btn" data-a="up" ${idx === list.length - 1 ? "disabled" : ""}>Upar le jayein</button>
@@ -384,6 +388,12 @@ async function openLayerProps(key) {
         <details class="meta-box" style="margin-top:12px" open><summary>Metadata</summary><div id="lpMeta" class="muted">…</div></details>`,
       bind: (el) => {
         import("./metadata.js").then(({ fcMetadataHtml }) => fcMetadataHtml(fc)).then((h) => { const m = $("#lpMeta"); if (m) m.outerHTML = h; });
+        $("#lpTeam") && ($("#lpTeam").onchange = async (e) => {
+          fc.shared = e.target.checked;
+          await saveFc(fc);
+          const { isSignedIn } = await import("./cloud.js");
+          toast(fc.shared ? (isSignedIn() ? "Layer team ke saath share hogi" : "Share on — team tak bhejne ke liye More → Team sync mein sign in karein") : "Layer private", false, 3500);
+        });
         $("#lpOp").oninput = (e) => { L.opacity = 1 - e.target.value / 100; $("#lpOpV").textContent = e.target.value; };
         $("#lpOp").onchange = async () => { fc.layerOpacity = L.opacity; await saveFc(fc); };
         const act = {

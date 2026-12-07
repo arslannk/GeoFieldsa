@@ -91,6 +91,7 @@ export function startDraw(fcId) {
   if (!ensure2D()) return;
   const fc = S.fcs.get(fcId);
   if (!fc) return;
+  if (fc._remote) return toast(`"${fc.name}" team member ki layer hai — sirf dekh sakte hain`, true);
   closeSheet();
   cancelSketch();
   S.mode = `draw-${fc.geometryType}`;
@@ -120,7 +121,7 @@ export function addPointAt(fcId, lon, lat, extra = {}) {
 
 // ---------------------------------------------------------------- draw panel
 export async function openDrawPanel() {
-  const fcs = sortedFcs();
+  const fcs = sortedFcs().filter((f) => !f._remote);
   const counts = {};
   for (const fc of fcs) counts[fc.id] = await db.countByIndex("features", "fcId", fc.id);
   const pointFcs = fcs.filter((f) => f.geometryType === "point");
@@ -288,8 +289,11 @@ export async function openFeatureDetail(featureUid, { zoom = false, onBack = nul
     : rec.gtype === "polygon" ? `<dt>Area</dt><dd>${fmtArea(rec.area_m2)}</dd><dt>Perimeter</dt><dd>${fmtLength(rec.length_m)}</dd>` : "";
   const titleField = fc?.labelField || fc?.fields.find((f) => f.type === "text")?.name;
   const title = (titleField && rec.attrs?.[titleField]) || `${fc?.name || "Feature"}`;
+  const ro = !!rec._remote;
+  const shareSel = rec.share || "inherit";
   const html = `
-    <div class="row" style="margin-bottom:8px"><span class="badge">${esc(fc?.name || "?")}</span><span class="badge">${GEOM_LABEL[rec.gtype]}</span></div>
+    <div class="row" style="margin-bottom:8px"><span class="badge">${esc(fc?.name || "?")}</span><span class="badge">${GEOM_LABEL[rec.gtype]}</span>${ro ? `<span class="badge team">👥 ${esc(rec._ownerName || "Team")}</span>` : ""}</div>
+    ${ro ? `<div class="note">Ye <b>${esc(rec._ownerName || "team member")}</b> ka shared data hai — aap dekh, export aur navigate kar sakte hain, edit sirf owner kar sakta hai.</div>` : ""}
     <dl class="kv">
       ${(fc?.fields || []).map((f) => `<dt>${esc(f.alias || f.name)}</dt><dd>${esc(displayValue(f, rec.attrs?.[f.name]))}</dd>`).join("")}
       ${measures}
@@ -300,21 +304,27 @@ export async function openFeatureDetail(featureUid, { zoom = false, onBack = nul
       <dt>Updated</dt><dd>${fmtDate(rec.updated_at)}</dd>
     </dl>
     <div class="grid2" style="margin-top:12px">
-      <button class="btn" id="dEdit">Edit info</button>
-      <button class="btn" id="dShape">Edit shape</button>
+      ${ro ? "" : `<button class="btn" id="dEdit">Edit info</button>
+      <button class="btn" id="dShape">Edit shape</button>`}
       <button class="btn" id="dZoom">Zoom</button>
       <button class="btn" id="dNav">Compass se jayein</button>
       <button class="btn" id="dShare">Location share</button>
-      <button class="btn danger" id="dDel">Delete</button>
+      ${ro ? "" : `<button class="btn danger" id="dDel">Delete</button>`}
     </div>
+    ${ro ? "" : `<label class="field" style="margin-top:10px">Team ke saath sharing
+      <select id="dTeam">
+        <option value="inherit" ${shareSel === "inherit" ? "selected" : ""}>Layer ke mutabiq (${fc?.shared ? "abhi: Shared" : "abhi: Private"})</option>
+        <option value="shared" ${shareSel === "shared" ? "selected" : ""}>Ye feature hamesha share karein</option>
+        <option value="private" ${shareSel === "private" ? "selected" : ""}>Private — sirf meri devices</option>
+      </select></label>`}
     <details class="meta-box" style="margin-top:12px"><summary>Metadata (layer, coordinate system, source)</summary><div id="fdMeta" class="muted">…</div></details>
     <div class="sec">Attachments (${atts.length})</div>
-    <div class="grid2">
+    ${ro ? "" : `<div class="grid2">
       <button class="btn" id="aPhoto">Photo</button>
       <button class="btn" id="aVideo">Video</button>
       <button class="btn" id="aAudio">Audio record</button>
       <button class="btn" id="aFile">File / Gallery</button>
-    </div>
+    </div>`}
     <div class="att" id="attList" style="margin-top:10px">
       ${atts.map((a) => attHtml(a)).join("") || `<div class="muted">Abhi koi attachment nahi.</div>`}
     </div>`;
@@ -324,12 +334,22 @@ export async function openFeatureDetail(featureUid, { zoom = false, onBack = nul
     tall: true,
     onBack,
     bind: (el) => {
-      $("#dEdit").onclick = () => openFeatureForm({ isNew: false, rec });
-      $("#dShape").onclick = () => startEditGeometry(rec.uid);
+      if (!ro) {
+        $("#dEdit").onclick = () => openFeatureForm({ isNew: false, rec });
+        $("#dShape").onclick = () => startEditGeometry(rec.uid);
+        $("#dTeam").onchange = async (e) => {
+          const cur = await db.get("features", rec.uid);
+          cur.share = e.target.value;
+          await db.put("features", cur);
+          rec.share = cur.share;
+          const { isSignedIn } = await import("./cloud.js");
+          toast(isSignedIn() ? "Sharing update — agli sync par team tak pohanch jayegi" : "Save ho gaya — team sync ke liye More → Team sync mein sign in karein", false, 3500);
+        };
+      }
       $("#dZoom").onclick = () => zoomTo(toView(geo));
       $("#dNav").onclick = () => openCompass({ target: { lon: c.x, lat: c.y, name: title } });
       $("#dShare").onclick = async () => { const { shareLocationText } = await import("./share.js"); shareLocationText({ lat: c.y, lon: c.x, label: `${fc?.name}: ${title}` }); };
-      $("#dDel").onclick = async () => {
+      if (!ro) $("#dDel").onclick = async () => {
         if (!(await confirmDialog("Delete feature?", `"${title}" aur iske ${atts.length} attachments hamesha ke liye delete ho jayenge.`, "Delete", true))) return;
         await layerDelete(rec.uid);
         await Promise.all(atts.map((a) => db.del("attachments", a.id)));
@@ -352,11 +372,13 @@ export async function openFeatureDetail(featureUid, { zoom = false, onBack = nul
         };
         inp.click();
       };
-      $("#aPhoto").onclick = () => pick("#inPhoto");
-      $("#aVideo").onclick = () => pick("#inVideo");
-      $("#aFile").onclick = () => pick("#inFile");
-      $("#aAudio").onclick = () => openAudioRecorder(rec.uid);
-      bindAttachmentList(el, rec.uid, atts);
+      if (!ro) {
+        $("#aPhoto").onclick = () => pick("#inPhoto");
+        $("#aVideo").onclick = () => pick("#inVideo");
+        $("#aFile").onclick = () => pick("#inFile");
+        $("#aAudio").onclick = () => openAudioRecorder(rec.uid);
+      }
+      bindAttachmentList(el, rec.uid, atts, ro);
       if (fc) import("./metadata.js").then(({ fcMetadataHtml }) => fcMetadataHtml(fc)).then((h) => { const m = $("#fdMeta"); if (m) m.outerHTML = h; });
     },
   });
@@ -366,6 +388,10 @@ export async function openFeatureDetail(featureUid, { zoom = false, onBack = nul
 }
 
 function attHtml(a) {
+  if (!a.blob) {
+    return `<div class="att-item" data-id="${esc(a.id)}"><div class="att-ph" data-dl="1">${a._path ? "☁ Tap karke download karein" : "⏳ Owner ki device se abhi upload nahi hua"}</div>
+      <div class="att-meta"><span class="grow">${esc(a.name)} • ${fmtBytes(a.size)}</span></div></div>`;
+  }
   const url = objUrl(a.blob);
   const t = a.type || "";
   let media = "";
@@ -376,10 +402,28 @@ function attHtml(a) {
     <div class="att-meta"><span class="grow">${esc(a.name)} • ${fmtBytes(a.size)}</span>
       <button class="btn sm" data-act="share">Share</button><button class="btn sm danger" data-act="del">Delete</button></div></div>`;
 }
-function bindAttachmentList(el, featureUid, atts) {
+function bindAttachmentList(el, featureUid, atts, ro = false) {
   $$(".att-item", el).forEach((item) => {
     const a = atts.find((x) => x.id === item.dataset.id);
+    const ph = $("[data-dl]", item);
+    if (ph) {
+      const get = async () => {
+        if (!a._path) return;
+        ph.textContent = "Download ho raha hai…";
+        try {
+          const { ensureAttachmentBlob } = await import("./sync.js");
+          const full = await ensureAttachmentBlob(a);
+          Object.assign(a, full);
+          item.outerHTML = attHtml(a);
+          bindAttachmentList(el, featureUid, atts, ro);
+        } catch (e) { ph.textContent = `⚠ ${e.message || e} — dobara tap karein`; }
+      };
+      ph.onclick = get;
+      if (a._path && navigator.onLine && !(a.type || "").startsWith("video/")) get();
+      return;
+    }
     $("[data-act=share]", item).onclick = () => shareOrDownload(a.blob, a.name);
+    if (ro) { $("[data-act=del]", item)?.remove(); return; }
     $("[data-act=del]", item).onclick = async () => {
       if (!(await confirmDialog("Attachment delete?", a.name, "Delete", true))) return;
       await db.del("attachments", a.id);

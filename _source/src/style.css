@@ -320,3 +320,19 @@ body.table-full #tablePanel { height: calc(100% - var(--nav-h) - var(--sab) - va
 .tbl .ck { width: 28px; text-align: center; color: var(--ink-2); }
 body.table-open .add-fab { display: none; }
 a.btn { text-decoration: none; color: inherit; }
+
+/* ---------------- v4 team sync ---------------- */
+.chip.sync { background: #0f766e; color: #fff; cursor: pointer; font-variant-numeric: tabular-nums; }
+.chip.sync.syncing { background: #0369a1; }
+.chip.sync.offline { background: #64748b; }
+.chip.sync.pending { background: #b45309; }
+.chip.sync.error { background: #b91c1c; }
+.badge.team { background: #ccfbf1; color: #115e59; }
+.att-ph { display: flex; align-items: center; justify-content: center; min-height: 90px; border-radius: 10px; background: var(--bg-2); color: var(--ink-2); font-size: 13px; text-align: center; padding: 10px; cursor: pointer; }
+.team-status.idle { border-left: 4px solid #0f766e; }
+.team-status.syncing { border-left: 4px solid #0369a1; }
+.team-status.pending, .team-status.offline { border-left: 4px solid #b45309; }
+.team-status.error { border-left: 4px solid #b91c1c; }
+.team-status .err { color: #b91c1c; }
+ol.steps { margin: 10px 0; padding-left: 20px; font-size: 14px; line-height: 1.5; }
+ol.steps li { margin-bottom: 4px; }

@@ -77,7 +77,7 @@ export async function showPin(lon, lat, { title = null, note = "", address = "",
         if (b) { bookmark = b; $("#pnBm").textContent = "★ Saved"; }
       };
       $("#pnAdd").onclick = async () => {
-        const pts = [...S.fcs.values()].filter((f) => f.geometryType === "point");
+        const pts = [...S.fcs.values()].filter((f) => f.geometryType === "point" && !f._remote);
         if (!pts.length) return toast("Pehle ek Point feature class banayein", true);
         const fcId = pts.length === 1 ? pts[0].id : await choiceDialog("Kis feature class mein?", pts.map((f) => ({ label: f.name, value: f.id })));
         if (!fcId) return;

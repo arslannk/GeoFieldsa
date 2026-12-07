@@ -1,0 +1,1 @@
+import{bi as i,g$ as l,h0 as a}from"./index-CqAIUBfZ.js";function m({normalTexture:n,metallicRoughnessTexture:o,metallicFactor:e,roughnessFactor:u,emissiveTexture:t,emissiveFactor:r,occlusionTexture:s}){return n==null&&o==null&&t==null&&(r==null||i(r,a))&&s==null&&(u==null||u===1)&&(e==null||e===1)}const x=l(1,1,.5),T=l(0,.6,.2),g=l(0,1,.2);export{T as a,x as i,g as o,m as r};

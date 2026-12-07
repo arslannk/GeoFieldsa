@@ -198,7 +198,7 @@ export function bindTable() {
   $("#tbExtent").onclick = () => { T.extent = !T.extent; loadRows(); };
   $("#tbOnlySel").onclick = () => { T.onlySel = !T.onlySel; render(); };
   $("#tbXY").onclick = () => { T.xy = !T.xy; render(); };
-  $("#tbEdit").onclick = () => { T.edit = !T.edit; toast(T.edit ? "Edit mode: cell par tap karein" : "Edit mode band"); render(); };
+  $("#tbEdit").onclick = () => { if (T.fc?._remote) return toast("Team member ki layer — edit sirf owner kar sakta hai", true); T.edit = !T.edit; toast(T.edit ? "Edit mode: cell par tap karein" : "Edit mode band"); render(); };
   $("#tbClear").onclick = () => { T.sel.clear(); syncHighlight(); render(); };
   $("#tbZoom").onclick = () => {
     const sel = T.rows.filter((f) => !T.sel.size || T.sel.has(f.attributes[T.layer.objectIdField])).map((f) => f.geometry).filter(Boolean);
@@ -209,6 +209,7 @@ export function bindTable() {
   };
   $("#tbDel").onclick = async () => {
     if (!T.fc || !T.sel.size) return;
+    if (T.fc._remote) return toast("Team member ki layer — delete sirf owner kar sakta hai", true);
     if (!(await confirmDialog("Selected features delete?", `${T.sel.size} features (attachments samet) delete ho jayenge.`, "Delete", true))) return;
     const oid = T.layer.objectIdField;
     for (const f of T.rows.filter((r) => T.sel.has(r.attributes[oid]))) {

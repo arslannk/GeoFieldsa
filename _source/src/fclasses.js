@@ -117,6 +117,8 @@ export function swatchHtml(gtype, sym = {}) {
 export function sortedFcs() {
   return [...S.fcs.values()].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
 }
+// classes this user may draw into / edit (team members' shared classes are read-only)
+export const ownFcs = () => sortedFcs().filter((f) => !f._remote);
 function makeFcLayer(fc) {
   return new FeatureLayer({
     id: `fc-${fc.id}`,

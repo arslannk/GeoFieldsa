@@ -8,7 +8,7 @@ import Polyline from "@arcgis/core/geometry/Polyline.js";
 import { $, $$, fmtCoord } from "./util.js";
 import { db, DEFAULT_CATEGORIES, DEFAULT_STATUSES } from "./db.js";
 
-export const APP_VERSION = "2.0.0";
+export const APP_VERSION = "4.0.0";
 export const WGS84 = { wkid: 4326 };
 
 export const S = {
@@ -47,6 +47,8 @@ export const DEFAULT_SETTINGS = {
   liveName: "",
   liveInterval: 30,
   exportUrl: "https://tiledbasemaps.arcgis.com/arcgis/rest/services/World_Imagery/MapServer",
+  syncMedia: "auto",
+  syncMediaDl: "auto",
 };
 
 export async function saveSettings() {

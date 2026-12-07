@@ -1,1 +1,0 @@
-import{aT as e}from"./index-B_8_kMRm.js";async function n(a,t){return(await e(a,{responseType:"image",...t})).data}export{n as t};
