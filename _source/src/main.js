@@ -141,6 +141,7 @@ async function init() {
   }
   resumeLiveIfOn();
   import("./team.js").then(({ initTeam }) => initTeam()).catch((e) => console.warn("team sync", e));
+  import("./weather.js").then(({ initWeather }) => initWeather()).catch((e) => console.warn("weather", e));
   window.GeoFieldDb = db; // inspection from Safari Web Inspector
 
   if ("serviceWorker" in navigator && import.meta.env.PROD) {

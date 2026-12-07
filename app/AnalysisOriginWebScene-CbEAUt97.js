@@ -1,1 +1,0 @@
-import{jC as a,ap as t,aq as r,ax as o}from"./index-NEic1L8T.js";let e=class extends a{constructor(s){super(s),this.type="web-scene"}equals(s){return this.type===s.type}};t([r()],e.prototype,"type",void 0),e=t([o("esri.analysis.support.AnalysisOriginWebScene")],e);const i=e;export{i as a};

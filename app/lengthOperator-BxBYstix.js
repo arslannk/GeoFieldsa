@@ -1,1 +1,0 @@
-import{c4 as r,c2 as a,ff as c,c5 as o}from"./index-NEic1L8T.js";function l(e,u={}){let{unit:s}=u,t=r(e).calculateLength2D();if(t&&s){let n=a(e);t=c(t,n,s)}return t}function f(e,u={}){return o("lengthOperator","execute","lengthExecute"),l(e,u)}const g=!0,h=!0;export{f as execute,l as lengthExecute,g as lengthSupportsCurves,h as supportsCurves};

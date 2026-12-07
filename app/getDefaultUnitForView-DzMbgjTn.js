@@ -1,1 +1,0 @@
-import{N as i,fe as l}from"./index-NEic1L8T.js";function s(t){let e="metric";if(!t)return e;let{map:r}=t,a=(r&&"portalItem"in r?r.portalItem?.portal:null)??i.getDefault();switch(a.user?.units??a.units){case e:return e;case"english":return"imperial"}return l(t.spatialReference)??e}export{s as n};

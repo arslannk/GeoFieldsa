@@ -1,0 +1,1 @@
+import{jD as a,as as t,at as r,aA as o}from"./index-DfFRI9f8.js";let e=class extends a{constructor(s){super(s),this.type="web-scene"}equals(s){return this.type===s.type}};t([r()],e.prototype,"type",void 0),e=t([o("esri.analysis.support.AnalysisOriginWebScene")],e);const i=e;export{i as a};

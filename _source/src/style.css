@@ -336,3 +336,45 @@ a.btn { text-decoration: none; color: inherit; }
 .team-status .err { color: #b91c1c; }
 ol.steps { margin: 10px 0; padding-left: 20px; font-size: 14px; line-height: 1.5; }
 ol.steps li { margin-bottom: 4px; }
+
+/* ---------------- v4.2 weather ---------------- */
+.chip.wx { background: #fff; color: #142019; display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px 3px 6px; border: 0; font: inherit; font-size: 13px; cursor: pointer; box-shadow: 0 1px 4px rgba(0,0,0,.25); }
+.chip.wx b { font-weight: 700; }
+.chip.wx.stale { opacity: .8; }
+.chip.wx .wx-old { color: #b45309; font-weight: 900; }
+.wx-ico { flex: none; display: inline-block; }
+.wx-now { display: flex; align-items: center; gap: 14px; }
+.wx-temp { font-size: 44px; font-weight: 300; line-height: 1; }
+.wx-temp small { font-size: 18px; vertical-align: top; margin-left: 2px; }
+.wx-desc { font-weight: 600; margin: 2px 0; }
+.wx-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.wx-grid > div { background: var(--bg-2); border-radius: 12px; padding: 8px 10px; display: flex; flex-direction: column; gap: 1px; }
+.wx-grid span { font-size: 11px; color: var(--ink-2); }
+.wx-grid b { font-size: 15px; }
+.wx-grid small { font-size: 11px; color: var(--ink-2); }
+.wx-hours { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; -webkit-overflow-scrolling: touch; }
+.wx-h { flex: none; width: 52px; display: flex; flex-direction: column; align-items: center; gap: 2px; background: var(--bg-2); border-radius: 12px; padding: 6px 0; font-size: 12px; }
+.wx-h small { font-size: 10px; color: #2563eb; }
+.wx-days { display: flex; flex-direction: column; }
+.wx-d { display: grid; grid-template-columns: 64px 30px 42px 30px 1fr 30px 58px 16px; align-items: center; gap: 4px; padding: 6px 0; border-bottom: 1px solid var(--line, #e5e7eb); font-size: 13px; }
+.wx-dn { font-weight: 600; }
+.wx-pp { color: #2563eb; font-size: 11px; }
+.wx-lo { color: var(--ink-2); text-align: right; }
+.wx-hi { font-weight: 700; }
+.wx-bar { position: relative; height: 6px; background: var(--bg-2); border-radius: 3px; }
+.wx-bar i { position: absolute; top: 0; bottom: 0; border-radius: 3px; background: linear-gradient(90deg, #60a5fa, #f59e0b, #ef4444); }
+.wx-wind { font-size: 11px; color: var(--ink-2); white-space: nowrap; }
+.wx-wind small { font-size: 10px; }
+
+/* ---------------- v4.2 icon symbols ---------------- */
+.ico-img { display: inline-block; vertical-align: middle; }
+.ico-group { font-size: 12px; font-weight: 700; color: var(--ink-2); margin: 10px 0 4px; }
+.ico-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.ico-cell { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px; border-radius: 10px; border: 2px solid transparent; background: var(--bg-2); font: inherit; font-size: 10px; color: var(--ink-2); cursor: pointer; }
+.ico-cell span { line-height: 1.1; text-align: center; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ico-cell.on { border-color: #2563eb; background: #eff6ff; color: #1e3a8a; }
+.qc { width: 28px; height: 28px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px #cbd5e1; cursor: pointer; padding: 0; }
+.qc.on { box-shadow: 0 0 0 2px #2563eb; }
+.gicon .ico-img { width: 26px; height: 26px; }
+.wx-ico { stroke: none; fill: none; }
+.wx-ico path[fill="currentColor"] { fill: currentColor; }

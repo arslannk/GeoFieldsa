@@ -7,6 +7,23 @@ import { S, WGS84, showSheet, toGeo, toView, stamp, shareDefault, saveSettings }
 import { $, $$, esc, toast, confirmDialog, promptDialog, choiceDialog, fmtDate, coordsFromMapsUrl, shareOrDownload } from "./util.js";
 import { orderLayers } from "./layers.js";
 import { labelingFor } from "./labels.js";
+import { ICONS, iconSymbol, iconImg, iconPickerHtml, QUICK_COLORS } from "./icons.js";
+
+export const BM_DEFAULT = { icon: "star", color: "#f59e0b" };
+const symKey = (b) => `${ICONS[b.icon] ? b.icon : BM_DEFAULT.icon}|${b.color || BM_DEFAULT.color}`;
+const bmStyle = () => S.settings?.bmIconStyle || "pin";
+// one unique-value class per icon+colour combination in use
+async function applyBmRenderer() {
+  if (!S.bookmarksLayer) return;
+  const keys = [...new Set((await db.all("bookmarks")).map(symKey))];
+  const st = bmStyle();
+  S.bookmarksLayer.renderer = {
+    type: "unique-value", field: "sym",
+    defaultSymbol: iconSymbol(BM_DEFAULT.icon, BM_DEFAULT.color, st, 24),
+    uniqueValueInfos: keys.map((k) => { const [i, c] = k.split("|"); return { value: k, symbol: iconSymbol(i, c, st, 24) }; }),
+  };
+}
+export const bmIconHtml = (b, px = 22) => iconImg(ICONS[b.icon] ? b.icon : BM_DEFAULT.icon, b.color || BM_DEFAULT.color, "badge", px);
 
 const FIELDS = [
   { name: "OBJECTID", type: "oid" },
@@ -15,6 +32,7 @@ const FIELDS = [
   { name: "note", type: "string", length: 2000, alias: "Note" },
   { name: "source", type: "string", length: 50, alias: "Source" },
   { name: "created", type: "date", alias: "Created" },
+  { name: "sym", type: "string", length: 64 },
 ];
 const bmOids = new Map();
 
@@ -22,13 +40,14 @@ export async function loadBookmarks() {
   S.bookmarksLayer = new FeatureLayer({
     id: "bookmarks", title: "Bookmarks", source: [], fields: FIELDS, objectIdField: "OBJECTID", geometryType: "point", spatialReference: WGS84,
     outFields: ["*"], popupEnabled: false, visible: (await db.kvGet("bookmarksVisible", true)) !== false,
-    renderer: { type: "simple", symbol: { type: "simple-marker", style: "path", path: "M12 2l3 7h7l-5.5 4.5 2 7.5L12 16.5 5.5 21l2-7.5L2 9h7z", size: 18, color: [245, 158, 11, 1], outline: { color: [120, 60, 0, 1], width: 1 } } },
+    renderer: { type: "simple", symbol: iconSymbol(BM_DEFAULT.icon, BM_DEFAULT.color, "pin", 24) },
     labelingInfo: labelingFor("point", { on: true, template: "{name}", size: 10, color: "#7a3e00", minZoom: 12, bold: true }),
   });
   S.map.add(S.bookmarksLayer);
   orderLayers();
   const all = await db.all("bookmarks");
   if (all.length) await addToLayer(all);
+  await applyBmRenderer();
 }
 export async function reloadBookmarks() {
   if (!S.bookmarksLayer) return;
@@ -37,21 +56,58 @@ export async function reloadBookmarks() {
   bmOids.clear();
   const all = await db.all("bookmarks");
   if (all.length) await addToLayer(all);
+  await applyBmRenderer();
 }
 async function addToLayer(list) {
-  const r = await S.bookmarksLayer.applyEdits({ addFeatures: list.map((b) => new Graphic({ geometry: new Point({ x: b.lon, y: b.lat, spatialReference: WGS84 }), attributes: { bid: b.id, name: b.name, note: b.note || null, source: b.source || "app", created: b.created } })) });
+  const r = await S.bookmarksLayer.applyEdits({ addFeatures: list.map((b) => new Graphic({ geometry: new Point({ x: b.lon, y: b.lat, spatialReference: WGS84 }), attributes: { bid: b.id, name: b.name, note: b.note || null, source: b.source || "app", created: b.created, sym: symKey(b) } })) });
   r.addFeatureResults.forEach((res, i) => bmOids.set(list[i].id, res.objectId));
 }
+async function refreshOne(b) { await removeFromLayer(b.id); await addToLayer([b]); await applyBmRenderer(); }
 async function removeFromLayer(id) {
   const oid = bmOids.get(id);
   if (oid != null) await S.bookmarksLayer.applyEdits({ deleteFeatures: [{ objectId: oid }] });
   bmOids.delete(id);
 }
-export async function addBookmark({ name, lon, lat, zoom = null, note = "", source = "app" }) {
-  const b = { id: `bm-${uid().slice(0, 10)}`, name: name || "Bookmark", lon, lat, zoom, note, source, created: Date.now(), shared: shareDefault("bookmark") };
+export async function addBookmark({ name, lon, lat, zoom = null, note = "", source = "app", icon = null, color = null }) {
+  const b = { id: `bm-${uid().slice(0, 10)}`, name: name || "Bookmark", lon, lat, zoom, note, source, created: Date.now(), shared: shareDefault("bookmark"),
+    icon: icon || S.settings?.bmLastIcon || BM_DEFAULT.icon, color: color || S.settings?.bmLastColor || BM_DEFAULT.color };
   await db.put("bookmarks", b);
   await addToLayer([b]);
+  await applyBmRenderer();
   return b;
+}
+// icon + colour picker for one bookmark (also remembers the choice for the next new bookmark)
+export function openBookmarkIcon(b, onDone) {
+  let icon = ICONS[b.icon] ? b.icon : BM_DEFAULT.icon, color = b.color || BM_DEFAULT.color;
+  const render = () => showSheet({
+    title: `Icon: ${b.name}`,
+    tall: true,
+    onBack: onDone,
+    html: `
+      <div class="row" style="gap:12px;margin-bottom:8px"><span id="biPrev">${iconImg(icon, color, bmStyle(), 34)}</span><span class="muted">Icon aur rang chunein, phir Save.</span></div>
+      <div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:6px">${QUICK_COLORS.map((qc) => `<button type="button" class="qc ${qc === color ? "on" : ""}" data-qc="${qc}" style="background:${qc}"></button>`).join("")}<input type="color" id="biColor" value="${esc(color)}" style="width:40px;height:32px;padding:0;border:0;background:none"/></div>
+      <label class="field">Map par style<select id="biStyle"><option value="pin" ${bmStyle() === "pin" ? "selected" : ""}>Pin (sab bookmarks)</option><option value="badge" ${bmStyle() === "badge" ? "selected" : ""}>Badge (sab bookmarks)</option><option value="plain" ${bmStyle() === "plain" ? "selected" : ""}>Sirf icon (sab bookmarks)</option></select></label>
+      <div class="ico-pick">${iconPickerHtml(icon, color, "badge")}</div>
+      <button class="btn primary" id="biSave" style="width:100%;margin-top:10px">Save</button>`,
+    bind: (el) => {
+      const prev = () => ($("#biPrev").innerHTML = iconImg(icon, color, bmStyle(), 34));
+      $$("[data-ico]", el).forEach((x) => (x.onclick = () => { icon = x.dataset.ico; $$("[data-ico]", el).forEach((y) => y.classList.toggle("on", y === x)); prev(); }));
+      $$("[data-qc]", el).forEach((x) => (x.onclick = () => { color = x.dataset.qc; render(); }));
+      $("#biColor").onchange = (e) => { color = e.target.value; render(); };
+      $("#biStyle").onchange = async (e) => { S.settings.bmIconStyle = e.target.value; await saveSettings(); await applyBmRenderer(); prev(); };
+      $("#biSave").onclick = async () => {
+        const cur = (await db.get("bookmarks", b.id)) || b;
+        Object.assign(cur, { icon, color });
+        Object.assign(b, { icon, color });
+        await db.put("bookmarks", cur);
+        S.settings.bmLastIcon = icon; S.settings.bmLastColor = color; await saveSettings();
+        await refreshOne(cur);
+        toast("Icon save ho gaya");
+        onDone?.();
+      };
+    },
+  });
+  render();
 }
 export async function bookmarkHere(lon, lat, defName = "") {
   const name = await promptDialog("Bookmark ka naam", defName || `Bookmark ${new Date().toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}`);
@@ -184,7 +240,7 @@ export async function openBookmarks(search = "") {
       ${all.some((b) => !b._remote) ? `<div class="grid2" style="margin-bottom:10px"><button class="btn sm" id="bmShareAll">Mere sab bookmarks share</button><button class="btn sm" id="bmPrivAll">Sab private</button></div>` : ""}
       <input type="search" id="bmSearch" placeholder="Bookmarks mein search…" value="${esc(search)}" />
       <div class="list" style="margin-top:8px">${list.slice(0, 400).map((b) => `
-        <div class="item tap" data-id="${esc(b.id)}"><div class="gicon" style="color:#d97706">★</div>
+        <div class="item tap" data-id="${esc(b.id)}"><div class="gicon">${bmIconHtml(b)}</div>
           <div class="body"><div class="t">${esc(b.name)}</div><div class="s">${b._remote ? `👥 ${esc(b._ownerName || "Team")} • ` : b.shared ? "Shared • " : ""}${b.lat.toFixed(5)}, ${b.lon.toFixed(5)}${b.source === "google" ? " • Google" : ""}${b.note ? ` • ${esc(b.note)}` : ""}</div></div>
           <button class="btn sm" data-act="menu">⋯</button></div>`).join("") || `<div class="item"><div class="muted">Koi bookmark nahi.</div></div>`}</div>
       <div class="sec">Import</div>
@@ -219,10 +275,11 @@ export async function openBookmarks(search = "") {
         const b = list.find((x) => x.id === it.dataset.id);
         it.onclick = async (e) => {
           if (!e.target.closest("[data-act]")) return goToBookmark(b);
-          const act = await choiceDialog(b.name, b._remote ? [{ label: "Share", value: "share" }] : [{ label: "Rename", value: "ren" }, { label: "Note likhein", value: "note" }, { label: b.shared ? "Team sharing band karein" : "Team ke saath share karein", value: "team" }, { label: "Share", value: "share" }, { label: "Delete", value: "del" }]);
+          const act = await choiceDialog(b.name, b._remote ? [{ label: "Share", value: "share" }] : [{ label: "Icon / rang badlein", value: "icon" }, { label: "Rename", value: "ren" }, { label: "Note likhein", value: "note" }, { label: b.shared ? "Team sharing band karein" : "Team ke saath share karein", value: "team" }, { label: "Share", value: "share" }, { label: "Delete", value: "del" }]);
+          if (act === "icon") return openBookmarkIcon(b, () => openBookmarks(search));
           if (act === "team") { b.shared = !b.shared; await db.put("bookmarks", b); toast(b.shared ? "Bookmark team ke saath share hoga" : "Bookmark private"); }
-          if (act === "ren") { const n = await promptDialog("Naya naam", b.name); if (n) { b.name = n.trim(); await db.put("bookmarks", b); await removeFromLayer(b.id); await addToLayer([b]); } }
-          if (act === "note") { const n = await promptDialog("Note", b.note || ""); if (n !== null) { b.note = n; await db.put("bookmarks", b); await removeFromLayer(b.id); await addToLayer([b]); } }
+          if (act === "ren") { const n = await promptDialog("Naya naam", b.name); if (n) { b.name = n.trim(); await db.put("bookmarks", b); await refreshOne(b); } }
+          if (act === "note") { const n = await promptDialog("Note", b.note || ""); if (n !== null) { b.note = n; await db.put("bookmarks", b); await refreshOne(b); } }
           if (act === "share") { const { shareLocationText } = await import("./share.js"); shareLocationText({ lat: b.lat, lon: b.lon, label: b.name }); }
           if (act === "del" && (await confirmDialog("Bookmark delete?", b.name, "Delete", true))) { await db.del("bookmarks", b.id); await removeFromLayer(b.id); }
           openBookmarks(search);

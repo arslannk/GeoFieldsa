@@ -1,1 +1,0 @@
-import{dT as o}from"./index-NEic1L8T.js";import{v as s}from"./OperatorGeneralize-BI1fe0rO.js";const n=new s;function p(e,r,t){return n.execute(e,r,t,null)}function f(e,r,t){let u=n.executeMany(new o(e),r,t,null);return Array.from(u)}function i(){return n.supportsCurves()}export{p as execute,f as executeMany,i as supportsCurves};

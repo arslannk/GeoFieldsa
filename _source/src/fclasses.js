@@ -75,6 +75,7 @@ const rgba = (hex, a = 1) => [...hexToRgb(hex), a];
 export function symbolFor(gtype, sym = {}, colorOverride = null) {
   const c = colorOverride || sym.color || "#475569";
   if (gtype === "point" || gtype === "multipoint") {
+    if (sym.icon) return iconSymbol(sym.icon, c, sym.iconStyle || "pin", sym.iconSize ?? 26);
     return {
       type: "simple-marker", style: sym.marker || "circle", size: sym.size ?? 12, color: rgba(c, sym.opacity ?? 1),
       outline: { color: rgba(sym.outlineColor || "#ffffff", 1), width: sym.outlineWidth ?? 2 },
@@ -86,7 +87,8 @@ export function symbolFor(gtype, sym = {}, colorOverride = null) {
   const outline = colorOverride || sym.outlineColor || c;
   return {
     type: "simple-fill",
-    color: sym.noFill ? [0, 0, 0, 0] : rgba(c, sym.fillOpacity ?? 0.25),
+    style: sym.noFill ? "solid" : sym.fillStyle || "solid",
+    color: sym.noFill ? [0, 0, 0, 0] : rgba(c, (sym.fillStyle && sym.fillStyle !== "solid") ? Math.max(0.6, sym.fillOpacity ?? 0.25) : sym.fillOpacity ?? 0.25),
     outline: { color: rgba(outline, sym.outlineOpacity ?? 1), width: sym.outlineWidth ?? 2, style: sym.outlineStyle || "solid" },
   };
 }
@@ -110,6 +112,7 @@ export function swatchHtml(gtype, sym = {}) {
   const c = sym.color || "#475569";
   if (gtype === "polyline") return `<svg viewBox="0 0 24 24" class="sw-ico"><path d="M3 18 L10 9 L15 14 L21 5" stroke="${esc(c)}" stroke-width="${Math.min(5, sym.width || 3)}" fill="none" stroke-dasharray="${sym.lineStyle && sym.lineStyle !== "solid" ? "4 3" : ""}"/></svg>`;
   if (gtype === "polygon") return `<svg viewBox="0 0 24 24" class="sw-ico"><rect x="3" y="5" width="18" height="14" rx="2" fill="${sym.noFill ? "none" : esc(c)}" fill-opacity="${sym.noFill ? 0 : Math.max(0.25, sym.fillOpacity ?? 0.25)}" stroke="${esc(sym.outlineColor || c)}" stroke-width="2"/></svg>`;
+  if (sym.icon) return iconImg(sym.icon, c, sym.iconStyle === "plain" ? "plain" : "badge", 22);
   return `<svg viewBox="0 0 24 24" class="sw-ico"><circle cx="12" cy="12" r="6" fill="${esc(c)}" stroke="${esc(sym.outlineColor || "#fff")}" stroke-width="2"/></svg>`;
 }
 
@@ -440,19 +443,25 @@ export function openSymbology(target, onBack = null) {
           ${catFields.length ? `<button class="${renderer.type === "unique" ? "on" : ""}" data-rt="unique">Unique values</button>` : ""}</div>
         <div class="grid2">
           <label class="field">${isPoly ? "Fill color" : "Color"}<input type="color" id="syColor" value="${esc(sym.color || "#475569")}" /></label>
-          ${isPt ? `<label class="field">Shape<select id="syMarker">${["circle", "square", "triangle", "diamond", "cross", "x"].map((m) => `<option ${m === (sym.marker || "circle") ? "selected" : ""}>${m}</option>`).join("")}</select></label>` : ""}
+          ${isPt ? `<label class="field">Symbol<select id="syKind"><option value="shape" ${sym.icon ? "" : "selected"}>Shape (circle, square…)</option><option value="icon" ${sym.icon ? "selected" : ""}>Icon (${Object.keys(ICONS).length} icons)</option></select></label>` : ""}
+          ${isPt && !sym.icon ? `<label class="field">Shape<select id="syMarker">${["circle", "square", "triangle", "diamond", "cross", "x"].map((m) => `<option ${m === (sym.marker || "circle") ? "selected" : ""}>${m}</option>`).join("")}</select></label>` : ""}
+          ${isPt && sym.icon ? `<label class="field">Icon style<select id="syIStyle">${ICON_STYLES.map(([k, n]) => `<option value="${k}" ${k === (sym.iconStyle || "pin") ? "selected" : ""}>${n}</option>`).join("")}</select></label>` : ""}
           ${isLine ? `<label class="field">Line style<select id="syLineStyle">${["solid", "dash", "dot", "dash-dot", "short-dash", "long-dash"].map((m) => `<option ${m === (sym.lineStyle || "solid") ? "selected" : ""}>${m}</option>`).join("")}</select></label>` : ""}
           ${isPoly ? `<label class="field">Outline color<input type="color" id="syOutColor" value="${esc(sym.outlineColor || sym.color || "#475569")}" /></label>` : ""}
           ${isPt ? `<label class="field">Outline color<input type="color" id="syOutColor" value="${esc(sym.outlineColor || "#ffffff")}" /></label>` : ""}
         </div>
-        ${isPt ? `<label class="field">Size: <b id="vSize">${sym.size ?? 12}</b> px<input type="range" id="sySize" min="4" max="40" step="1" value="${sym.size ?? 12}" /></label>` : ""}
+        ${isPt && sym.icon ? `<div class="row" style="flex-wrap:wrap;gap:6px;margin:6px 0">${QUICK_COLORS.map((qc) => `<button type="button" class="qc" data-qc="${qc}" style="background:${qc}"></button>`).join("")}</div>
+          <label class="field">Icon size: <b id="vISize">${sym.iconSize ?? 26}</b> px<input type="range" id="syISize" min="14" max="56" step="1" value="${sym.iconSize ?? 26}" /></label>
+          <div class="ico-pick" id="syIcons">${iconPickerHtml(sym.icon, sym.color || "#e11d48", sym.iconStyle || "pin")}</div>` : ""}
+        ${isPt && !sym.icon ? `<label class="field">Size: <b id="vSize">${sym.size ?? 12}</b> px<input type="range" id="sySize" min="4" max="40" step="1" value="${sym.size ?? 12}" /></label>` : ""}
         ${isLine ? `<label class="field">Width: <b id="vWidth">${sym.width ?? 3}</b> px<input type="range" id="syWidth" min="0.5" max="12" step="0.5" value="${sym.width ?? 3}" /></label>` : ""}
-        ${!isPoly ? `<label class="field">Transparency: <b id="vOp">${Math.round((1 - (sym.opacity ?? 1)) * 100)}</b>%<input type="range" id="syOpacity" min="0" max="100" step="5" value="${Math.round((1 - (sym.opacity ?? 1)) * 100)}" /></label>` : ""}
+        ${!isPoly && !sym.icon ? `<label class="field">Transparency: <b id="vOp">${Math.round((1 - (sym.opacity ?? 1)) * 100)}</b>%<input type="range" id="syOpacity" min="0" max="100" step="5" value="${Math.round((1 - (sym.opacity ?? 1)) * 100)}" /></label>` : ""}
         ${isPoly ? `
           <label class="row" style="margin:8px 0"><label class="switch"><input type="checkbox" id="syNoFill" ${sym.noFill ? "checked" : ""}><span></span></label><span>No fill (sirf outline)</span></label>
           <label class="field">Fill transparency: <b id="vFill">${Math.round((1 - (sym.fillOpacity ?? 0.25)) * 100)}</b>%<input type="range" id="syFill" min="0" max="100" step="5" value="${Math.round((1 - (sym.fillOpacity ?? 0.25)) * 100)}" /></label>
+          <label class="field">Fill pattern<select id="syFillStyle">${[["solid", "Solid"], ["backward-diagonal", "Diagonal ╲"], ["forward-diagonal", "Diagonal ╱"], ["diagonal-cross", "Diagonal cross ✕"], ["cross", "Grid +"], ["horizontal", "Horizontal lines"], ["vertical", "Vertical lines"]].map(([k, n]) => `<option value="${k}" ${k === (sym.fillStyle || "solid") ? "selected" : ""}>${n}</option>`).join("")}</select></label>
           <label class="field">Outline style<select id="syOutStyle">${["solid", "dash", "dot", "dash-dot", "none"].map((m) => `<option ${m === (sym.outlineStyle || "solid") ? "selected" : ""}>${m}</option>`).join("")}</select></label>` : ""}
-        ${isPt || isPoly ? `<label class="field">Outline width: <b id="vOutW">${sym.outlineWidth ?? 2}</b> px<input type="range" id="syOutW" min="0" max="8" step="0.5" value="${sym.outlineWidth ?? 2}" /></label>` : ""}
+        ${(isPt && !sym.icon) || isPoly ? `<label class="field">Outline width: <b id="vOutW">${sym.outlineWidth ?? 2}</b> px<input type="range" id="syOutW" min="0" max="8" step="0.5" value="${sym.outlineWidth ?? 2}" /></label>` : ""}
         ${renderer.type === "unique" ? `
           <div class="sec">Unique values</div>
           <label class="field">Field<select id="syUField">${catFields.map((f) => `<option value="${esc(f.name)}" ${f.name === renderer.field ? "selected" : ""}>${esc(f.alias || f.name)}</option>`).join("")}</select></label>
@@ -469,6 +478,16 @@ export function openSymbology(target, onBack = null) {
         on("#syColor", "oninput", (e) => { sym.color = e.target.value; if (isPoly && !sym.outlineColorSet) { sym.outlineColor = e.target.value; const oc = $("#syOutColor"); if (oc) oc.value = e.target.value; } live(); });
         on("#syOutColor", "oninput", (e) => { sym.outlineColor = e.target.value; sym.outlineColorSet = true; live(); });
         on("#syMarker", "onchange", (e) => { sym.marker = e.target.value; live(); });
+        on("#syKind", "onchange", (e) => {
+          if (e.target.value === "icon") { sym.icon = sym.icon || "pin"; sym.iconStyle = sym.iconStyle || "pin"; if (!target.symbol?.icon && (sym.color || "").toLowerCase() === "#475569") sym.color = "#e11d48"; }
+          else delete sym.icon;
+          live(); render();
+        });
+        on("#syIStyle", "onchange", (e) => { sym.iconStyle = e.target.value; live(); render(); });
+        on("#syISize", "oninput", (e) => { sym.iconSize = +e.target.value; $("#vISize").textContent = e.target.value; live(); });
+        on("#syFillStyle", "onchange", (e) => { sym.fillStyle = e.target.value; live(); });
+        $$("[data-ico]", el).forEach((b) => (b.onclick = () => { sym.icon = b.dataset.ico; $$("[data-ico]", el).forEach((x) => x.classList.toggle("on", x === b)); live(); }));
+        $$("[data-qc]", el).forEach((b) => (b.onclick = () => { sym.color = b.dataset.qc; const ci = $("#syColor"); if (ci) ci.value = b.dataset.qc; live(); render(); }));
         on("#syLineStyle", "onchange", (e) => { sym.lineStyle = e.target.value; live(); });
         on("#syOutStyle", "onchange", (e) => { sym.outlineStyle = e.target.value; live(); });
         on("#sySize", "oninput", (e) => { sym.size = +e.target.value; $("#vSize").textContent = e.target.value; live(); });
@@ -580,6 +599,7 @@ export async function openAttributeTableSheet(layer, { title, onBack = null, fc 
   });
 }
 import { measureOf, shareDefault } from "./state.js";
+import { ICONS, iconSymbol, iconImg, iconPickerHtml, ICON_STYLES, QUICK_COLORS } from "./icons.js";
 function measureCache(g) {
   return measureOf(g.spatialReference?.isWGS84 ? g : toGeo(g));
 }

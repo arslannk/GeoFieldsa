@@ -56,7 +56,7 @@ export async function showPin(lon, lat, { title = null, note = "", address = "",
         <button class="btn primary" id="pnShare">Share</button>
         <a class="btn" id="pnG" href="${gmaps}" target="_blank" rel="noopener">Google Maps</a>
         <a class="btn" id="pnDir" href="${gdir}" target="_blank" rel="noopener">Directions</a>
-        <button class="btn" id="pnBm">${bookmark ? "★ Saved" : "☆ Bookmark"}</button>
+        <button class="btn" id="pnBm">${bookmark ? (bookmark._remote ? "★ Team bookmark" : "★ Icon badlein") : "☆ Bookmark"}</button>
         <button class="btn" id="pnAdd">+ Point yahan</button>
         <button class="btn" id="pnNav">Compass</button>
       </div>
@@ -71,10 +71,10 @@ export async function showPin(lon, lat, { title = null, note = "", address = "",
       $("#pnShare").onclick = () => shareLocationText({ lat, lon, label: title || "Location" });
       $("#pnNav").onclick = () => openCompass({ target: { lon, lat, name: title || "Pin" } });
       $("#pnBm").onclick = async () => {
-        if (bookmark) return;
-        const { bookmarkHere } = await import("./bookmarks.js");
+        const { bookmarkHere, openBookmarkIcon } = await import("./bookmarks.js");
+        if (bookmark) { if (!bookmark._remote) openBookmarkIcon(bookmark, () => showPin(lon, lat, { title, note, address, bookmark, noZoom: true })); return; }
         const b = await bookmarkHere(lon, lat, title || "");
-        if (b) { bookmark = b; $("#pnBm").textContent = "★ Saved"; }
+        if (b) { bookmark = b; $("#pnBm").textContent = "★ Saved — icon badlein"; }
       };
       $("#pnAdd").onclick = async () => {
         const pts = [...S.fcs.values()].filter((f) => f.geometryType === "point" && !f._remote);
