@@ -1,0 +1,1 @@
+import{av as s,fT as u,fm as l,bl as m}from"./index-B_8_kMRm.js";function e(r,f,t,n){return r==null?!1:s(f,n)?(u(t,r),!0):(a[0]=r[0],a[1]=r[1],a[2]=0,!l(a,f,0,a,n,0)||(t[0]=a[0],t[1]=a[1],a[0]=r[2],a[1]=r[3],a[2]=0,!l(a,f,0,a,n,0))?!1:(t[2]=a[0],t[3]=a[1],!0))}const a=m();export{e as i};

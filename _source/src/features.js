@@ -16,6 +16,7 @@ import { getCurrentFix, onPositionError } from "./gps.js";
 import { setCenterMode } from "./tools.js";
 import { onMeasureComplete, showMeasureLive } from "./tools.js";
 import { openCompass } from "./compass.js";
+import { getCrs, fromWgs84, isGeographic } from "./crs.js";
 
 // ---------------------------------------------------------------- sketch
 export function setupSketch() {
@@ -293,6 +294,7 @@ export async function openFeatureDetail(featureUid, { zoom = false, onBack = nul
       ${(fc?.fields || []).map((f) => `<dt>${esc(f.alias || f.name)}</dt><dd>${esc(displayValue(f, rec.attrs?.[f.name]))}</dd>`).join("")}
       ${measures}
       <dt>${rec.gtype === "point" ? "Location" : "Center"}</dt><dd>${c ? esc(coordText(c.y, c.x)) : "—"}</dd>
+      ${c && fc?.crs && fc.crs !== 4326 ? `<dt>${esc(getCrs(fc.crs)?.name || `EPSG:${fc.crs}`)}</dt><dd>${(() => { const [x, y] = fromWgs84(fc.crs, c.x, c.y); return isGeographic(fc.crs) ? `${y.toFixed(7)}, ${x.toFixed(7)}` : `${x.toFixed(2)} E, ${y.toFixed(2)} N`; })()}</dd>` : ""}
       ${rec.gps_accuracy ? `<dt>GPS acc.</dt><dd>±${rec.gps_accuracy.toFixed(1)} m</dd>` : ""}
       <dt>Created</dt><dd>${fmtDate(rec.created_at)}</dd>
       <dt>Updated</dt><dd>${fmtDate(rec.updated_at)}</dd>
@@ -305,6 +307,7 @@ export async function openFeatureDetail(featureUid, { zoom = false, onBack = nul
       <button class="btn" id="dShare">Location share</button>
       <button class="btn danger" id="dDel">Delete</button>
     </div>
+    <details class="meta-box" style="margin-top:12px"><summary>Metadata (layer, coordinate system, source)</summary><div id="fdMeta" class="muted">…</div></details>
     <div class="sec">Attachments (${atts.length})</div>
     <div class="grid2">
       <button class="btn" id="aPhoto">Photo</button>
@@ -354,6 +357,7 @@ export async function openFeatureDetail(featureUid, { zoom = false, onBack = nul
       $("#aFile").onclick = () => pick("#inFile");
       $("#aAudio").onclick = () => openAudioRecorder(rec.uid);
       bindAttachmentList(el, rec.uid, atts);
+      if (fc) import("./metadata.js").then(({ fcMetadataHtml }) => fcMetadataHtml(fc)).then((h) => { const m = $("#fdMeta"); if (m) m.outerHTML = h; });
     },
   });
   const ref = S.oids.get(rec.uid);

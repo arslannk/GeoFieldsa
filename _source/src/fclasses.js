@@ -7,6 +7,8 @@ import { S, WGS84, showSheet, closeSheet, highlight, zoomTo, toView, toGeo, geom
 import { $, $$, esc, toast, confirmDialog, fmtDate, fmtLength, fmtArea, shareOrDownload, safeName } from "./util.js";
 import { orderLayers, refreshSnapping } from "./layers.js";
 import { openFeatureDetail } from "./features.js";
+import { labelingFor, normalizeLabelCfg } from "./labels.js";
+import { crsOptionsHtml, crsName, utmZoneOf } from "./crs.js";
 
 export const FIELD_TYPES = {
   text: { label: "Text", esri: "string" },
@@ -100,14 +102,9 @@ export function rendererFor(gtype, sym, renderer) {
   }
   return { type: "simple", symbol: symbolFor(gtype, sym) };
 }
-export function labelingFor(gtype, field, label = {}) {
-  if (!field) return [];
-  return [{
-    labelExpressionInfo: { expression: `$feature["${field}"]` },
-    labelPlacement: gtype === "point" ? "above-center" : gtype === "polyline" ? "center-along" : "always-horizontal",
-    minScale: label.minScale ?? 25000,
-    symbol: { type: "text", color: rgba(label.color || "#142019", 1), haloColor: [255, 255, 255, 1], haloSize: 1.5, font: { size: label.size || 11, weight: "bold" } },
-  }];
+export { labelingFor };
+export function fcLabelCfg(fc) {
+  return fc.labels || normalizeLabelCfg(fc.labelField || null, fc.label);
 }
 export function swatchHtml(gtype, sym = {}) {
   const c = sym.color || "#475569";
@@ -130,8 +127,8 @@ function makeFcLayer(fc) {
     geometryType: fc.geometryType,
     spatialReference: WGS84,
     renderer: rendererFor(fc.geometryType, fc.symbol, fc.renderer),
-    labelingInfo: labelingFor(fc.geometryType, fc.labelField, fc.label),
-    labelsVisible: S.settings.labels && !!fc.labelField,
+    labelingInfo: labelingFor(fc.geometryType, fcLabelCfg(fc)),
+    labelsVisible: S.settings.labels && fcLabelCfg(fc).on,
     outFields: ["*"],
     popupEnabled: false,
     visible: fc.visible !== false,
@@ -190,8 +187,8 @@ export function applyFcStyle(fc) {
   const L = S.fcLayers.get(fc.id);
   if (!L) return;
   L.renderer = rendererFor(fc.geometryType, fc.symbol, fc.renderer);
-  L.labelingInfo = labelingFor(fc.geometryType, fc.labelField, fc.label);
-  L.labelsVisible = S.settings.labels && !!fc.labelField;
+  L.labelingInfo = labelingFor(fc.geometryType, fcLabelCfg(fc));
+  L.labelsVisible = S.settings.labels && fcLabelCfg(fc).on;
   L.title = fc.name;
 }
 export async function saveFc(fc) {
@@ -231,6 +228,8 @@ export function openNewFcDialog(onDone) {
     tall: true,
     html: `
       <label class="field">Naam<input type="text" id="nfName" placeholder="e.g. Buildings, Utilities, Wadis" /></label>
+      <label class="field" style="margin-top:8px">Coordinate system<select id="nfCrs">${crsOptionsHtml(4326)}</select></label>
+      <div class="muted">Data phone mein WGS 84 mein rakha jata hai aur coordinates/export isi system mein milte hain (ArcGIS Pro ki tarah on-the-fly).</div>
       <div class="sec">Geometry type</div>
       <div class="grid3" id="nfGeom">
         <button class="btn on" data-g="point">● Point</button>
@@ -256,8 +255,10 @@ export function openNewFcDialog(onDone) {
           fields.push(f);
         });
         const c = color || PALETTE[S.fcs.size % PALETTE.length];
+        let crs = $("#nfCrs").value;
+        if (crs === "utm-auto") { const c = S.view.center; const g = toGeo(c); crs = utmZoneOf(g.x, g.y); }
         const fc = {
-          id: `fc-${uid().slice(0, 8)}`, name, geometryType, fields, created: Date.now(), order: Math.max(-1, ...sortedFcs().map((x) => x.order ?? 0)) + 1,
+          id: `fc-${uid().slice(0, 8)}`, name, geometryType, fields, created: Date.now(), crs: +crs || 4326, source: { kind: "app" }, order: Math.max(-1, ...sortedFcs().map((x) => x.order ?? 0)) + 1,
           labelField: fields.find((f) => f.type === "text")?.name || null, renderer: { type: "simple" },
           symbol: geometryType === "point" ? { color: c, size: 12, marker: "circle", opacity: 1, outlineColor: "#ffffff", outlineWidth: 2 }
             : geometryType === "polyline" ? { color: c, width: 3.5, lineStyle: "solid", opacity: 1 }
@@ -290,6 +291,7 @@ export function openFcSchema(fcId, onBack = null) {
     html: `
       <label class="field">Feature class naam<input type="text" id="scName" value="${esc(fc.name)}" /></label>
       <div class="muted" style="margin-top:4px">Geometry: ${GEOM_LABEL[fc.geometryType]} (badli nahi ja sakti)</div>
+      <label class="field" style="margin-top:8px">Coordinate system<select id="scCrs">${crsOptionsHtml(fc.crs || 4326)}</select></label>
       <div class="sec">Fields (${fc.fields.length})</div>
       <div class="list" id="scFields">${fc.fields.map((f, i) => `
         <div class="item" data-i="${i}" style="flex-direction:column;align-items:stretch">
@@ -310,7 +312,7 @@ export function openFcSchema(fcId, onBack = null) {
       </div>
       <div class="sec">Feature class</div>
       <div class="grid2">
-        <button class="btn" id="scSave">Naam save</button>
+        <button class="btn" id="scSave">Naam / CRS save</button>
         <button class="btn danger" id="scDelete">Class delete</button>
       </div>`,
     bind: (el) => {
@@ -337,9 +339,12 @@ export function openFcSchema(fcId, onBack = null) {
         const n = $("#scName").value.trim();
         if (!n) return;
         fc.name = n;
+        let crs = $("#scCrs").value;
+        if (crs === "utm-auto") { const g = toGeo(S.view.center); crs = utmZoneOf(g.x, g.y); }
+        fc.crs = +crs || 4326;
         await saveFc(fc);
         applyFcStyle(fc);
-        toast("Save ho gaya");
+        toast(`Save ho gaya • ${crsName(fc.crs)}`);
       };
       $("#scDelete").onclick = async () => {
         const n = await db.countByIndex("features", "fcId", fc.id);
@@ -452,21 +457,10 @@ export function openSymbology(target, onBack = null) {
           <div class="list" id="syUVals" style="margin-top:8px">${Object.entries(renderer.values || {}).map(([v, c]) => `
             <div class="item"><input type="color" data-uv="${esc(v)}" value="${esc(c)}" style="width:44px;height:36px;padding:0;border:0;background:none"/><div class="body"><div class="t">${esc(v)}</div></div></div>`).join("") || `<div class="item"><div class="muted">Values nahi mili</div></div>`}</div>
           <button class="btn sm" id="syUReload" style="margin-top:6px">Values dobara load karein</button>` : ""}
-        ${fields.length ? `
-          <div class="sec">Labels</div>
-          <div class="grid2">
-            <label class="field">Label field<select id="syLabel"><option value="">— None —</option>${fields.map((f) => `<option value="${esc(f.name)}" ${f.name === labelField ? "selected" : ""}>${esc(f.alias || f.name)}</option>`).join("")}</select></label>
-            <label class="field">Label color<input type="color" id="syLabelColor" value="${esc(label.color)}" /></label>
-          </div>
-          <label class="field">Label size: <b id="vLSize">${label.size}</b><input type="range" id="syLabelSize" min="8" max="20" step="1" value="${label.size}" /></label>` : ""}
         <div class="grid2" style="margin-top:12px"><button class="btn" id="syReset">Reset</button><button class="btn primary" id="sySave">Save</button></div>`,
       bind: (el) => {
         const live = () => {
           target.layer.renderer = rendererFor(gt, sym, renderer);
-          if (target.layer.labelingInfo !== undefined && fields.length) {
-            target.layer.labelingInfo = labelingFor(gt, labelField, label);
-            target.layer.labelsVisible = S.settings.labels && !!labelField;
-          }
           $("#syPrev").innerHTML = swatchHtml(isPt ? "point" : gt, sym);
         };
         const on = (id, ev, fn) => { const e = $(id, el); if (e) e[ev] = fn; };
@@ -524,6 +518,10 @@ export async function distinctLayerValues(layer, field, preset) {
 
 // ---------------------------------------------------------------- attribute table
 export async function openAttributeTable(layer, { title, onBack = null, fc = null } = {}) {
+  const { openTable } = await import("./table.js");
+  return openTable(layer, { title, fc });
+}
+export async function openAttributeTableSheet(layer, { title, onBack = null, fc = null } = {}) {
   await layer.load();
   const q = layer.createQuery();
   q.where = layer.definitionExpression || "1=1";

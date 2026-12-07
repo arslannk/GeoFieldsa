@@ -1,0 +1,1 @@
+import{bX as r,bV as a,f6 as o,bY as c}from"./index-B_8_kMRm.js";function l(e,u={}){let{unit:s}=u,t=r(e).calculateLength2D();if(t&&s){let n=a(e);t=o(t,n,s)}return t}function g(e,u={}){return c("lengthOperator","execute","lengthExecute"),l(e,u)}const h=!0,i=!0;export{g as execute,l as lengthExecute,h as lengthSupportsCurves,i as supportsCurves};

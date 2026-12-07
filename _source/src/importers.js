@@ -10,6 +10,10 @@ import { $, $$, esc, toast, fmtBytes } from "./util.js";
 import { importTilePackage, importMbtiles, importGeoTiff, addPackLayer, zoomToPack, sqlJs } from "./tiles.js";
 import { addOfflineLayer, openToc } from "./layers.js";
 import { makeFieldName, saveFc, rebuildFcLayer, sortedFcs, PALETTE } from "./fclasses.js";
+import { crsFromWkt } from "./crs.js";
+
+const WGS = { code: 4326, name: "WGS 1984" };
+const withMeta = (list, meta) => list.map((v) => ({ ...v, meta: { ...meta, ...(v.meta || {}) } }));
 
 export const ACCEPT = ".zip,.shp,.dbf,.prj,.cpg,.shx,.kml,.kmz,.geojson,.json,.gpx,.csv,.txt,.gpkg,.tpkx,.tpk,.mbtiles,.tif,.tiff";
 const ext = (n) => (n.match(/\.([^.]+)$/)?.[1] || "").toLowerCase();
@@ -192,7 +196,7 @@ async function readGpkg(file, name) {
         else throw new Error(`Layer "${table}" ka SRS ${epsg} samajh nahi aaya`);
       }
       const res = d.exec(`SELECT * FROM "${table.replace(/"/g, '""')}"`)[0];
-      if (!res) { out.push({ name: table, features: [] }); continue; }
+      if (!res) { out.push({ name: table, features: [], meta: { crs: { code: epsg, name: String(defn || "").slice(0, 60) } } }); continue; }
       const gi = res.columns.indexOf(gcol);
       const mapCoords = (g) => {
         if (!tf || !g) return g;
@@ -206,7 +210,7 @@ async function readGpkg(file, name) {
         try { geometry = v[gi] ? mapCoords(gpkgGeom(v[gi])) : null; } catch (e) { geometry = null; }
         return { type: "Feature", properties: props, geometry };
       }).filter((f) => f.geometry);
-      out.push({ name: table, features });
+      out.push({ name: table, features, meta: { crs: { ...crsFromWkt(defn), code: epsg || crsFromWkt(defn).code, wkt: defn } } });
     }
     return out;
   } finally { d.close(); }
@@ -227,7 +231,8 @@ export async function readFiles(files) {
     if (g.dbf) input.dbf = await g.dbf.arrayBuffer();
     if (g.prj) input.prj = await g.prj.text();
     if (g.cpg) input.cpg = await g.cpg.text();
-    vectors.push(...(await readShapefile(input, b)));
+    const crs = g.prj ? { ...crsFromWkt(input.prj), wkt: input.prj } : { code: null, name: "Unknown (.prj nahi): WGS 84 maana gaya" };
+    vectors.push(...withMeta(await readShapefile(input, b), { format: "Shapefile", file: `${b}.shp`, crs }));
   }
   for (const f of files.filter((x) => !shpParts.includes(x))) {
     const e = ext(f.name), n = base(f.name);
@@ -235,11 +240,11 @@ export async function readFiles(files) {
     if (e === "tpkx" || e === "tpk") packs.push(await importTilePackage(f));
     else if (e === "mbtiles") packs.push(await importMbtiles(f));
     else if (e === "tif" || e === "tiff") packs.push(await importGeoTiff(f));
-    else if (e === "kml") vectors.push(...(await readKml(await f.text(), n)));
-    else if (e === "gpx") vectors.push(...(await readGpx(await f.text(), n)));
-    else if (e === "geojson" || e === "json") vectors.push(...readJson(await f.text(), n));
-    else if (e === "csv" || e === "txt") vectors.push(...(await readCsv(await f.text(), n)));
-    else if (e === "gpkg") vectors.push(...(await readGpkg(f, n)));
+    else if (e === "kml") vectors.push(...withMeta(await readKml(await f.text(), n), { format: "KML", file: f.name, crs: WGS }));
+    else if (e === "gpx") vectors.push(...withMeta(await readGpx(await f.text(), n), { format: "GPX", file: f.name, crs: WGS }));
+    else if (e === "geojson" || e === "json") vectors.push(...withMeta(readJson(await f.text(), n), { format: "GeoJSON / Esri JSON", file: f.name, crs: WGS }));
+    else if (e === "csv" || e === "txt") vectors.push(...withMeta(await readCsv(await f.text(), n), { format: "CSV", file: f.name, crs: WGS }));
+    else if (e === "gpkg") vectors.push(...withMeta(await readGpkg(f, n), { format: "GeoPackage", file: f.name }));
     else if (e === "kmz" || e === "zip") {
       if (f.size > 250 * 1048576) {
         // probably a tile package renamed to .zip
@@ -249,12 +254,16 @@ export async function readFiles(files) {
       const zip = await JSZip.loadAsync(await f.arrayBuffer());
       const names = Object.keys(zip.files);
       if (names.some((x) => /root\.json$|conf\.xml$/i.test(x))) packs.push(await importTilePackage(f));
-      else if (names.some((x) => /\.shp$/i.test(x))) vectors.push(...(await readShapefile(await f.arrayBuffer(), n)));
-      else if (names.some((x) => /\.kml$/i.test(x))) {
+      else if (names.some((x) => /\.shp$/i.test(x))) {
+        const prjName = names.find((x) => /\.prj$/i.test(x));
+        const prj = prjName ? await zip.file(prjName).async("string") : null;
+        const crs = prj ? { ...crsFromWkt(prj), wkt: prj } : { code: null, name: "Unknown (.prj nahi): WGS 84 maana gaya" };
+        vectors.push(...withMeta(await readShapefile(await f.arrayBuffer(), n), { format: "Shapefile (zip)", file: f.name, crs }));
+      } else if (names.some((x) => /\.kml$/i.test(x))) {
         const k = names.find((x) => /(^|\/)doc\.kml$/i.test(x)) || names.find((x) => /\.kml$/i.test(x));
-        vectors.push(...(await readKml(await zip.file(k).async("string"), n)));
+        vectors.push(...withMeta(await readKml(await zip.file(k).async("string"), n), { format: e === "kmz" ? "KMZ" : "KML (zip)", file: f.name, crs: WGS }));
       } else if (names.some((x) => /\.(geo)?json$/i.test(x))) {
-        for (const k of names.filter((x) => /\.(geo)?json$/i.test(x))) vectors.push(...readJson(await zip.file(k).async("string"), base(k.split("/").pop())));
+        for (const k of names.filter((x) => /\.(geo)?json$/i.test(x))) vectors.push(...withMeta(readJson(await zip.file(k).async("string"), base(k.split("/").pop())), { format: "GeoJSON (zip)", file: f.name, crs: WGS }));
       } else throw new Error(`${f.name}: zip mein shapefile / KML / GeoJSON nahi mila`);
     } else throw new Error(`${f.name}: ye format supported nahi`);
   }
@@ -267,13 +276,13 @@ function splitByType(vec) {
   for (const f of flattenCollections(vec.features)) { const t = gtypeOf(f.geometry); if (t) parts[t].push(f); }
   const label = { point: "points", polyline: "lines", polygon: "polygons" };
   const nonEmpty = Object.entries(parts).filter(([, a]) => a.length);
-  return nonEmpty.map(([t, a]) => ({ name: nonEmpty.length > 1 ? `${vec.name} (${label[t]})` : vec.name, gtype: t, features: a }));
+  return nonEmpty.map(([t, a]) => ({ name: nonEmpty.length > 1 ? `${vec.name} (${label[t]})` : vec.name, gtype: t, features: a, meta: vec.meta || {} }));
 }
 
 export async function addAsReference(part) {
   const color = PALETTE[(S.offline.length + 3) % PALETTE.length];
   const rec = {
-    id: `off-${uid().slice(0, 8)}`, kind: "geojson", title: part.name, geometryType: part.gtype, created: Date.now(), visible: true,
+    id: `off-${uid().slice(0, 8)}`, kind: "geojson", title: part.name, geometryType: part.gtype, created: Date.now(), visible: true, source: part.meta || {},
     text: JSON.stringify({ type: "FeatureCollection", features: part.features.map((f, i) => ({ type: "Feature", id: i + 1, properties: f.properties || {}, geometry: f.geometry })) }),
     symbol: part.gtype === "point" ? { color, size: 9, marker: "circle", opacity: 1, outlineColor: "#ffffff", outlineWidth: 1.5 }
       : part.gtype === "polyline" ? { color, width: 2.5, lineStyle: "solid", opacity: 1 }
@@ -302,6 +311,8 @@ export async function addAsFeatureClass(part, fcName) {
   const fc = {
     id: `fc-${uid().slice(0, 8)}`, name: fcName, geometryType: gt, fields, created: Date.now(), order: Math.max(-1, ...sortedFcs().map((x) => x.order ?? 0)) + 1,
     labelField: null, renderer: { type: "simple" }, imported: true,
+    crs: part.meta?.crs?.code && (await import("./crs.js")).getCrs(part.meta.crs.code) ? part.meta.crs.code : 4326,
+    source: { kind: "import", format: part.meta?.format, file: part.meta?.file, crs: part.meta?.crs ? { code: part.meta.crs.code, name: part.meta.crs.name } : null, date: Date.now() },
     symbol: gt === "point" ? { color, size: 11, marker: "circle", opacity: 1, outlineColor: "#ffffff", outlineWidth: 1.5 }
       : gt === "polyline" ? { color, width: 3, lineStyle: "solid", opacity: 1 }
       : { color, fillOpacity: 0.2, noFill: false, outlineColor: color, outlineWidth: 2, outlineStyle: "solid" },

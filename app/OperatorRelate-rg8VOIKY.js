@@ -1,0 +1,1 @@
+import{mn as u,mo as o,mp as c,mq as m}from"./index-B_8_kMRm.js";class l{supportsCurves(){return!0}getOperatorType(){return 1}execute(e,r,t,a,s){return u(e,r,t,a,s)}isValidDE9IM(e){return o(e)===0}accelerateGeometry(e,r,t){return c(e,r,t)}canAccelerateGeometry(e){return m(e)}}export{l as OperatorRelate};

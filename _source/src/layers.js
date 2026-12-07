@@ -48,7 +48,7 @@ export function orderLayers() {
   const data = S.ext.filter((e) => e.layer && e.cfg.category !== "imagery").map((e) => e.layer);
   const off = S.offline.map((o) => o.layer);
   const fcs = sortedFcs().map((fc) => S.fcLayers.get(fc.id)).filter(Boolean);
-  const top = [S.tracksLayer, S.liveTrackLayer, S.toolLayer, S.measureLayer, S.sketchLayer, S.gpsLayer].filter(Boolean);
+  const top = [S.tracksLayer, S.bookmarksLayer, S.liveTrackLayer, S.toolLayer, S.measureLayer, S.sketchLayer, S.gpsLayer, S.pinLayer].filter(Boolean);
   const order = [...extImg, ...packs, ...data, ...off, ...fcs, ...top];
   order.forEach((l, i) => S.map.layers.includes(l) && S.map.reorder(l, i));
 }
@@ -253,7 +253,7 @@ export async function addOfflineLayer(rec) {
     const url = URL.createObjectURL(new Blob([rec.text], { type: "application/geo+json" }));
     layer = new GeoJSONLayer({ url, title: rec.title, outFields: ["*"], popupEnabled: false });
     if (rec.symbol && rec.geometryType) layer.renderer = rendererFor(rec.geometryType, rec.symbol, rec.renderer);
-    if (rec.labelField) applyRefLabels(layer, rec);
+    if (rec.labels || rec.labelField) applyRefLabels(layer, rec);
   } else {
     layer = new FeatureLayer({
       title: rec.title,
@@ -277,9 +277,8 @@ export async function addOfflineLayer(rec) {
   return layer;
 }
 async function applyRefLabels(layer, rec) {
-  const { labelingFor } = await import("./fclasses.js");
-  layer.labelingInfo = labelingFor(rec.geometryType, rec.labelField, rec.label);
-  layer.labelsVisible = !!rec.labelField;
+  const { applyLabels, normalizeLabelCfg } = await import("./labels.js");
+  applyLabels(layer, rec.geometryType, rec.labels || normalizeLabelCfg(rec.labelField || null, rec.label));
 }
 async function removeOffline(o) {
   S.map.remove(o.layer);
@@ -319,6 +318,7 @@ export async function openToc() {
       </div>
       <label class="row" style="margin-bottom:8px"><label class="switch"><input type="checkbox" id="tocLabels" ${S.settings.labels ? "checked" : ""}><span></span></label><span>Labels on map</span></label>
       ${group("Feature classes", fcs.map((fc) => row(`fc:${fc.id}`, fc.visible !== false, swatchHtml(fc.geometryType, fc.symbol), fc.name, `${GEOM_LABEL[fc.geometryType]} • ${counts[fc.id]} features`)).join(""))}
+      ${S.bookmarksLayer ? group("Bookmarks", row("bookmarks", S.bookmarksLayer.visible, `<span style="color:#d97706;font-size:20px">★</span>`, "Bookmarks", "Saved places")) : ""}
       ${group("GPS tracks", row("tracks", S.tracksLayer.visible, `<svg viewBox="0 0 24 24" class="sw-ico"><path d="M3 18 L9 10 L14 15 L21 5" stroke="#c026d3" stroke-width="3" fill="none" stroke-dasharray="4 3"/></svg>`, "My Tracks", `${trackCount} tracks`))}
       ${group("Imported layers", S.offline.map((o) => row(`off:${o.rec.id}`, o.layer.visible, o.rec.symbol ? swatchHtml(o.rec.geometryType, o.rec.symbol) : "▤", o.rec.title, `${o.rec.kind === "geojson" ? "Imported" : "Offline copy"} • ${fmtDate(o.rec.created)}`)).join(""))}
       ${group("ArcGIS services", extData.map((e) => row(`ext:${e.cfg.id}`, e.layer?.visible ?? false, e.cfg.kind === "team" ? "🛰" : "☁", e.cfg.title || e.cfg.url, e.error ? `⚠ ${esc(e.error)}` : esc(e.layer?.type || ""))).join(""))}
@@ -346,6 +346,7 @@ async function setVisible(key, on) {
   const [kind, id] = key.split(/:(.*)/s);
   if (kind === "fc") { const fc = S.fcs.get(id); fc.visible = on; S.fcLayers.get(id).visible = on; await saveFc(fc); }
   else if (key === "tracks") S.tracksLayer.visible = on;
+  else if (key === "bookmarks") { S.bookmarksLayer.visible = on; await db.kvSet("bookmarksVisible", on); }
   else if (kind === "off") { const o = S.offline.find((x) => x.rec.id === id); o.layer.visible = on; o.rec.visible = on; await db.put("offline", o.rec); }
   else if (kind === "ext") { const e = S.ext.find((x) => x.cfg.id === id); if (e?.layer) e.layer.visible = on; e.cfg.visible = on; await db.put("layers", e.cfg); }
   else if (kind === "pack") { const p = S.packs.find((x) => x.rec.id === id); p.layer.visible = on; p.rec.visible = on; const { savePack } = await import("./tiles.js"); await savePack(p.rec); }
@@ -371,14 +372,18 @@ async function openLayerProps(key) {
           <button class="btn" data-a="zoom">Zoom to layer</button>
           <button class="btn" data-a="table">Attribute table</button>
           <button class="btn" data-a="sym">Symbology</button>
-          <button class="btn" data-a="fields">Fields / schema</button>
+          <button class="btn" data-a="labels">Labels</button>
+          <button class="btn" data-a="fields">Fields / CRS</button>
           <button class="btn" data-a="draw">Draw feature</button>
+          <button class="btn" data-a="shp">Shapefile export</button>
           <button class="btn" data-a="export">GeoJSON export</button>
           <button class="btn" data-a="up" ${idx === list.length - 1 ? "disabled" : ""}>Upar le jayein</button>
           <button class="btn" data-a="down" ${idx === 0 ? "disabled" : ""}>Neeche le jayein</button>
         </div>
-        ${opacityRow(L.opacity)}`,
+        ${opacityRow(L.opacity)}
+        <details class="meta-box" style="margin-top:12px" open><summary>Metadata</summary><div id="lpMeta" class="muted">…</div></details>`,
       bind: (el) => {
+        import("./metadata.js").then(({ fcMetadataHtml }) => fcMetadataHtml(fc)).then((h) => { const m = $("#lpMeta"); if (m) m.outerHTML = h; });
         $("#lpOp").oninput = (e) => { L.opacity = 1 - e.target.value / 100; $("#lpOpV").textContent = e.target.value; };
         $("#lpOp").onchange = async () => { fc.layerOpacity = L.opacity; await saveFc(fc); };
         const act = {
@@ -390,6 +395,12 @@ async function openLayerProps(key) {
             save: async (sym, renderer, labelField, label) => { Object.assign(fc, { symbol: sym, renderer, labelField, label }); await saveFc(fc); applyFcStyle(fc); },
           }, () => openLayerProps(key)),
           fields: () => openFcSchema(id, () => openLayerProps(key)),
+          labels: async () => {
+            const { openLabels } = await import("./labels.js");
+            const { fcLabelCfg } = await import("./fclasses.js");
+            openLabels({ title: fc.name, geometryType: fc.geometryType, fields: fc.fields, labels: fcLabelCfg(fc), layer: L, save: async (cfg) => { fc.labels = cfg; await saveFc(fc); applyFcStyle(fc); } }, () => openLayerProps(key));
+          },
+          shp: async () => { const { exportFcShapefile } = await import("./more.js"); exportFcShapefile(fc); },
           draw: async () => { const { startDraw } = await import("./features.js"); startDraw(id); },
           export: async () => {
             const { exportFcGeoJSON } = await import("./more.js");
@@ -402,6 +413,7 @@ async function openLayerProps(key) {
       },
     });
   }
+  if (key === "bookmarks") { const { openBookmarks } = await import("./bookmarks.js"); return openBookmarks(); }
   if (key === "tracks") {
     return showSheet({
       title: "My Tracks",
@@ -426,10 +438,13 @@ async function openLayerProps(key) {
           <button class="btn" data-a="zoom">Zoom to layer</button>
           <button class="btn" data-a="table">Attribute table</button>
           <button class="btn" data-a="sym">Symbology</button>
+          <button class="btn" data-a="labels">Labels</button>
           <button class="btn" data-a="edit">Editable class banayein</button>
-          <button class="btn danger" data-a="del" style="grid-column:1/-1">Remove</button>
-        </div>${opacityRow(o.layer.opacity)}`,
+          <button class="btn danger" data-a="del">Remove</button>
+        </div>${opacityRow(o.layer.opacity)}
+        <details class="meta-box" style="margin-top:12px" open><summary>Metadata</summary><div id="lpMeta" class="muted">…</div></details>`,
       bind: (el) => {
+        import("./metadata.js").then(({ layerMetadataHtml }) => layerMetadataHtml(o.layer)).then((h) => { const m = $("#lpMeta"); if (m) m.outerHTML = h; });
         $("#lpOp").oninput = (e) => { o.layer.opacity = 1 - e.target.value / 100; $("#lpOpV").textContent = e.target.value; };
         $("#lpOp").onchange = async () => { o.rec.opacity = o.layer.opacity; await db.put("offline", o.rec); };
         const act = {
@@ -459,6 +474,10 @@ async function openLayerProps(key) {
             o.layer.visible = false; o.rec.visible = false; await db.put("offline", o.rec);
             openToc();
           },
+          labels: async () => {
+            const { openLabels, normalizeLabelCfg } = await import("./labels.js");
+            openLabels({ title: o.rec.title, geometryType: gt, fields: refFieldsOf(o.layer), labels: o.rec.labels || normalizeLabelCfg(o.rec.labelField || null, o.rec.label), layer: o.layer, save: async (cfg) => { o.rec.labels = cfg; await db.put("offline", o.rec); } }, () => openLayerProps(key));
+          },
           del: async () => { if (await confirmDialog("Layer remove?", o.rec.title, "Remove", true)) { await removeOffline(o); openToc(); } },
         };
         $$("[data-a]", el).forEach((b) => (b.onclick = () => act[b.dataset.a]()));
@@ -481,8 +500,10 @@ async function openLayerProps(key) {
           <button class="btn danger" data-a="del">Remove</button>
         </div>
         ${e.layer ? opacityRow(e.layer.opacity) : ""}
+        <details class="meta-box" style="margin-top:12px"><summary>Metadata</summary><div id="lpMeta" class="muted">…</div></details>
         ${isImg ? `<label class="field" style="margin-top:8px">Raster function<select id="lpRf"><option value="">Default</option>${e.layer.rasterFunctionInfos.map((r) => `<option ${r.name === e.cfg.rasterFunction ? "selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>` : ""}`,
       bind: (el) => {
+        if (e.layer) import("./metadata.js").then(({ layerMetadataHtml }) => layerMetadataHtml(featureLayersOf(e.layer)[0] || e.layer)).then((h) => { const m = $("#lpMeta"); if (m) m.outerHTML = h; });
         $("#lpOp") && ($("#lpOp").oninput = (ev) => { e.layer.opacity = 1 - ev.target.value / 100; e.cfg.opacity = e.layer.opacity; $("#lpOpV").textContent = ev.target.value; });
         $("#lpOp") && ($("#lpOp").onchange = () => db.put("layers", e.cfg));
         $("#lpRf") && ($("#lpRf").onchange = (ev) => { const v = ev.target.value; e.cfg.rasterFunction = v || null; e.layer.rasterFunction = v ? new RasterFunction({ functionName: v }) : null; db.put("layers", e.cfg); });

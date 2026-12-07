@@ -28,6 +28,10 @@ import { openMorePanel } from "./more.js";
 import { onMapCompassClick, updateMapCompassNeedle, openCompass } from "./compass.js";
 import { restoreAuth } from "./auth.js";
 import { resumeLiveIfOn, addTeamLayer } from "./live.js";
+import { bindSearch } from "./search.js";
+import { bindTable, openTable } from "./table.js";
+import { loadBookmarks } from "./bookmarks.js";
+import { showPin, ensurePinLayer } from "./pin.js";
 
 // ------------------------------------------------------------------------------------------------
 export function openExternalInfo(graphic, layer, onBack = null) {
@@ -49,8 +53,10 @@ export function openExternalInfo(graphic, layer, onBack = null) {
     html: `<dl class="kv">${rows || "<dt>Info</dt><dd>Attributes available nahi</dd>"}${c ? `<dt>Location</dt><dd>${esc(coordText(c.y, c.x))}</dd>` : ""}</dl>
       <div class="grid2" style="margin-top:12px"><button class="btn" id="xZoom">Zoom</button>
       <button class="btn" id="xNav">Compass se jayein</button>
-      ${graphic.geometry?.type === "polyline" ? `<button class="btn" id="xProf">Elevation profile</button>` : ""}</div>`,
+      ${graphic.geometry?.type === "polyline" ? `<button class="btn" id="xProf">Elevation profile</button>` : ""}</div>
+      <details class="meta-box" style="margin-top:12px" open><summary>Metadata (layer, coordinate system, source)</summary><div id="xMeta" class="muted">…</div></details>`,
     bind: () => {
+      import("./metadata.js").then(({ layerMetadataHtml }) => layerMetadataHtml(L)).then((h) => { const m = $("#xMeta"); if (m) m.outerHTML = h; });
       $("#xZoom").onclick = () => zoomTo(toView(graphic.geometry));
       $("#xNav").onclick = () => openCompass({ target: { lon: c.x, lat: c.y, name: L?.title || "Feature" } });
       $("#xProf") && ($("#xProf").onclick = async () => { const { openProfile } = await import("./elevation.js"); openProfile(toGeo(graphic.geometry), L?.title || "Line"); });
@@ -99,6 +105,8 @@ async function init() {
     pendingTrack = await loadTracks();
   } catch (e) { console.error(e); toast("Local data load error", true); }
   refreshSnapping();
+  ensurePinLayer();
+  await loadBookmarks().catch((e) => console.warn("bookmarks", e));
   await loadPacks().catch((e) => console.warn(e));
   db.all("offline").then((recs) => recs.forEach((r) => addOfflineLayer(r).catch((e) => console.warn(e))));
   db.all("layers").then((cfgs) => cfgs.forEach((c) => addExternal(c, { persist: false, zoom: false })));
@@ -111,6 +119,11 @@ async function init() {
 
   // follow link: ?live=<layer url>&follow=<name>
   const qp = new URLSearchParams(location.search);
+  if (qp.get("trk")) {
+    const { openSharedTrack } = await import("./share.js");
+    openSharedTrack(qp.get("trk"), qp.get("tn") || "Track");
+    history.replaceState(null, "", location.pathname);
+  }
   if (qp.get("live")) {
     addTeamLayer(qp.get("live"), qp.get("follow")).catch((e) => toast(`Live link error: ${e.message}`, true, 6000));
     history.replaceState(null, "", location.pathname);
@@ -133,21 +146,69 @@ async function init() {
   }
 }
 
+async function openHit(g, layer = g.layer) {
+  if (fcOfLayer(layer)) return openFeatureDetail(g.attributes.uid);
+  if (layer === S.tracksLayer) return openTrackDetail(g.attributes.uid, null);
+  if (layer === S.bookmarksLayer) {
+    const { db: d } = await import("./db.js");
+    const b = await d.get("bookmarks", g.attributes.bid);
+    if (b) return showPin(b.lon, b.lat, { title: b.name, note: b.note, bookmark: b });
+  }
+  const oidF = layer.objectIdField;
+  if (oidF && g.attributes?.[oidF] != null) highlight(layer, [g.attributes[oidF]]);
+  openExternalInfo(g, layer);
+}
+
 function bindViewEvents(v) {
   v.on("click", async (e) => {
     if (S.mode === "elev-point") return onElevationTap(e.mapPoint);
     if (S.mode) return;
-    const internal = new Set([S.sketchLayer, S.measureLayer, S.gpsLayer, S.liveTrackLayer, S.toolLayer]);
+    $("#searchResults").hidden = true;
+    const internal = new Set([S.sketchLayer, S.measureLayer, S.gpsLayer, S.liveTrackLayer, S.toolLayer, S.pinLayer]);
     try {
       const res = await v.hitTest(e);
-      const hit = res.results.find((r) => r.type === "graphic" && r.graphic?.layer && !internal.has(r.graphic.layer));
-      if (!hit) return;
-      const g = hit.graphic;
-      if (fcOfLayer(g.layer)) return openFeatureDetail(g.attributes.uid);
-      if (g.layer === S.tracksLayer) return openTrackDetail(g.attributes.uid, null);
-      const oidF = g.layer.objectIdField;
-      if (oidF && g.attributes?.[oidF] != null) highlight(g.layer, [g.attributes[oidF]]);
-      openExternalInfo(g, g.layer);
+      const seen = new Set();
+      const hits = [];
+      const push = (graphic, L) => {
+        const id = `${L.id}:${graphic.attributes?.[L.objectIdField] ?? graphic.uid}`;
+        if (seen.has(id)) return;
+        seen.add(id);
+        hits.push({ graphic, layer: L });
+      };
+      const layers = new Set();
+      res.results.forEach((r) => {
+        if (r.type !== "graphic" || !r.graphic?.layer || internal.has(r.graphic.layer)) return;
+        push(r.graphic, r.graphic.layer);
+        layers.add(r.graphic.layer);
+      });
+      // hitTest gives the top feature per layer: ask each hit layer for everything under the finger
+      if (e.mapPoint && layers.size) {
+        const tol = 14 * (v.resolution || 1);
+        const ext = { type: "extent", xmin: e.mapPoint.x - tol, ymin: e.mapPoint.y - tol, xmax: e.mapPoint.x + tol, ymax: e.mapPoint.y + tol, spatialReference: e.mapPoint.spatialReference };
+        for (const L of layers) {
+          if (typeof L.queryFeatures !== "function") continue;
+          try {
+            const q = L.createQuery(); q.geometry = ext; q.spatialRelationship = "intersects"; q.outFields = ["*"]; q.returnGeometry = true; q.num = 20;
+            if (L.definitionExpression) q.where = L.definitionExpression;
+            (await L.queryFeatures(q)).features.forEach((f) => push(f, L));
+          } catch (er) { /* layer can't be queried */ }
+        }
+      }
+      if (!hits.length) {
+        if (!e.mapPoint) return;
+        const g = toGeo(e.mapPoint);
+        return showPin(g.x, g.y);
+      }
+      if (hits.length === 1) return openHit(hits[0].graphic, hits[0].layer);
+      showSheet({
+        title: `${hits.length} features yahan`,
+        html: `<div class="list">${hits.slice(0, 20).map((h, i) => {
+          const g = h.graphic, L = h.layer, fc = fcOfLayer(L);
+          const tf = fc ? (fc.labelField || fc.fields.find((f) => f.type === "text")?.name) : L.displayField || L.fields?.find((f) => f.type === "string" && !f.name.startsWith("__"))?.name;
+          return `<div class="item tap" data-h="${i}"><div class="body"><div class="t">${esc((tf && g.attributes?.[tf]) || L.title || "Feature")}</div><div class="s">${esc(L.title || "")} • ${esc(g.geometry?.type || "")}</div></div></div>`;
+        }).join("")}</div>`,
+        bind: (el) => $$("[data-h]", el).forEach((it) => (it.onclick = () => openHit(hits[+it.dataset.h].graphic, hits[+it.dataset.h].layer))),
+      });
     } catch (err) { console.warn(err); }
   });
   v.on("drag", () => { if (S.gps.state === "follow") setLocateState("on"); });
@@ -169,6 +230,13 @@ function bindUi() {
     ({ draw: openDrawPanel, tools: () => openToolsPanel(), track: openTrackPanel, layers: openToc, query: openQueryPanel, more: openMorePanel })[p]();
   }));
   $("#sheetClose").onclick = closeSheet;
+  bindSearch();
+  bindTable();
+  $("#btnTable").onclick = () => {
+    const fc = [...S.fcs.values()].sort((a, b) => (b.order ?? 0) - (a.order ?? 0))[0];
+    const L = fc ? S.fcLayers.get(fc.id) : S.tracksLayer;
+    openTable(L, { title: fc?.name || "Tracks", fc });
+  };
   const zoomBy = (d) => S.view.goTo({ zoom: S.view.zoom + d }, { duration: 250 }).catch(() => {});
   $("#btnZoomIn").onclick = () => zoomBy(1);
   $("#btnZoomOut").onclick = () => zoomBy(-1);

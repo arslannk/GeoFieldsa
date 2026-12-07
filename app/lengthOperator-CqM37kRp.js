@@ -1,1 +1,0 @@
-import{bU as u,kj as c,lr as o,f2 as s}from"./index-GPR2--iD.js";function l(e,n={}){let{unit:a}=n,t=c(e).calculateLength2D(),r=o(e);return t&&a&&r&&(t=s(t,r,a)),t}function x(e,n={}){return u("json.lengthOperator","execute","lengthExecute"),l(e,n)}export{x as execute,l as lengthExecute};

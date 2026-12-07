@@ -1,1 +1,0 @@
-import{jp as a,ac as t,ad as r,ak as o}from"./index-GPR2--iD.js";let e=class extends a{constructor(s){super(s),this.type="web-scene"}equals(s){return this.type===s.type}};t([r()],e.prototype,"type",void 0),e=t([o("esri.analysis.support.AnalysisOriginWebScene")],e);const i=e;export{i as a};

@@ -1,1 +1,0 @@
-import{cc as t,ac as s,ad as a,ak as o}from"./index-GPR2--iD.js";let e=class extends t{constructor(r){super(r),this.gpuResult=null}};s([a({constructOnly:!0,clonable:"reference"})],e.prototype,"gpuResult",void 0),e=s([o("esri.views.3d.layers.VoxelGraphic")],e);export{e as i};

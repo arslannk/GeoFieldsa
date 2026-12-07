@@ -1,0 +1,1 @@
+import{jt as a,ag as t,ah as o,ao as r}from"./index-B_8_kMRm.js";let e=class extends a{constructor(s){super(s),this.type="web-scene"}equals(s){return this.type===s.type}};t([o()],e.prototype,"type",void 0),e=t([r("esri.analysis.support.AnalysisOriginWebScene")],e);const i=e;export{i as a};

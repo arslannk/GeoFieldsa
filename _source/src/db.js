@@ -26,7 +26,7 @@ export function starterClasses(categories = DEFAULT_CATEGORIES) {
 }
 const FC_BY_GTYPE = { point: "fc-points", polyline: "fc-lines", polygon: "fc-polygons" };
 
-const dbp = openDB("geofield", 2, {
+const dbp = openDB("geofield", 3, {
   async upgrade(db, oldVersion, _newVersion, tx) {
     if (oldVersion < 1) {
       db.createObjectStore("features", { keyPath: "uid" });
@@ -62,6 +62,9 @@ const dbp = openDB("geofield", 2, {
         }
         cur = await cur.continue();
       }
+    }
+    if (oldVersion < 3) {
+      db.createObjectStore("bookmarks", { keyPath: "id" });
     }
   },
 });

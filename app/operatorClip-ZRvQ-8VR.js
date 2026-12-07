@@ -1,1 +1,0 @@
-import{d0 as s,dG as a}from"./index-GPR2--iD.js";const t=new s;function c(e,n,r){return t.execute(e,n,r,null)}function p(e,n,r){let u=t.executeMany(new a(e),n,r,null);return Array.from(u)}function f(){return t.supportsCurves()}export{c as execute,p as executeMany,f as supportsCurves};

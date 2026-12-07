@@ -1,1 +1,0 @@
-import{cf as l,dQ as d}from"./index-GPR2--iD.js";function s(){let n=new WeakMap,i=(e,t)=>{let r=n.get(e);r&&(r.delete(t),r.size===0&&n.delete(e))};return{register(e,t){return l(n,e,()=>new Set).add(t),d(()=>i(e,t))},forEveryOther(e,t,r){let f=n.get(e);if(f)for(let o of f)o!==t&&r(o)}}}export{s as n};

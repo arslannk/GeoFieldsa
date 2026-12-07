@@ -19,7 +19,7 @@ self.addEventListener("activate", (e) => {
   e.waitUntil((async () => {
     const keep = new Set([SHELL, RUNTIME]);
     for (const k of await caches.keys()) {
-      if (k.startsWith("geofield-") && !keep.has(k) && !k.startsWith(`geofield-sdk-${VERSION}`)) await caches.delete(k);
+      if (k.startsWith("geofield-") && !keep.has(k) && k !== "geofield-fonts" && !k.startsWith(`geofield-sdk-${VERSION}`)) await caches.delete(k);
     }
     await self.clients.claim();
   })());
@@ -29,6 +29,18 @@ self.addEventListener("fetch", (e) => {
   const req = e.request;
   if (req.method !== "GET") return;
   const url = new URL(req.url);
+  if (url.hostname === "static.arcgis.com" && url.pathname.startsWith("/fonts/")) {
+    // label glyphs: cache-first so labels keep working offline
+    e.respondWith((async () => {
+      const c = await caches.open("geofield-fonts");
+      const hit = await c.match(req.url);
+      if (hit) return hit;
+      const r = await fetch(req);
+      if (r.ok) c.put(req.url, r.clone());
+      return r;
+    })());
+    return;
+  }
   if (url.origin !== self.location.origin) return; // ArcGIS services & basemaps: always network
   if (req.mode === "navigate") {
     e.respondWith((async () => {

@@ -169,3 +169,49 @@ export function bearing(lon1, lat1, lon2, lat2) {
 export function cardinal(deg) {
   return ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"][Math.round(((deg % 360) + 360) % 360 / 22.5) % 16];
 }
+
+// ---------------------------------------------------------------- Google encoded polyline (precision 5)
+export function encodePolyline(coords) { // [[lon,lat],...]
+  let out = "", plat = 0, plon = 0;
+  const enc = (v) => { v = v < 0 ? ~(v << 1) : v << 1; let s = ""; while (v >= 0x20) { s += String.fromCharCode((0x20 | (v & 0x1f)) + 63); v >>= 5; } return s + String.fromCharCode(v + 63); };
+  for (const [lon, lat] of coords) {
+    const la = Math.round(lat * 1e5), lo = Math.round(lon * 1e5);
+    out += enc(la - plat) + enc(lo - plon);
+    plat = la; plon = lo;
+  }
+  return out;
+}
+export function decodePolyline(str) {
+  const pts = [];
+  let i = 0, lat = 0, lon = 0;
+  const dec = () => { let r = 0, sh = 0, b; do { b = str.charCodeAt(i++) - 63; r |= (b & 0x1f) << sh; sh += 5; } while (b >= 0x20); return r & 1 ? ~(r >> 1) : r >> 1; };
+  while (i < str.length) { lat += dec(); lon += dec(); pts.push([lon / 1e5, lat / 1e5]); }
+  return pts;
+}
+// Douglas-Peucker simplification on [lon,lat] in metres (equirectangular), to at most maxPts points
+export function simplifyPath(pts, maxPts = 300) {
+  if (pts.length <= maxPts) return pts;
+  const lat0 = pts[0][1] * Math.PI / 180, kx = 111320 * Math.cos(lat0), ky = 110540;
+  const P = pts.map((p) => [p[0] * kx, p[1] * ky]);
+  const dist = (p, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1]; const l = dx * dx + dy * dy; let t = l ? ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l : 0; t = Math.max(0, Math.min(1, t)); return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy); };
+  const run = (tol) => {
+    const keep = new Uint8Array(P.length); keep[0] = keep[P.length - 1] = 1;
+    const stack = [[0, P.length - 1]];
+    while (stack.length) {
+      const [a, b] = stack.pop(); let md = 0, mi = -1;
+      for (let i = a + 1; i < b; i++) { const d = dist(P[i], P[a], P[b]); if (d > md) { md = d; mi = i; } }
+      if (md > tol && mi > 0) { keep[mi] = 1; stack.push([a, mi], [mi, b]); }
+    }
+    return pts.filter((_, i) => keep[i]);
+  };
+  let tol = 1, r = run(tol);
+  while (r.length > maxPts && tol < 1e6) { tol *= 1.6; r = run(tol); }
+  return r;
+}
+// Coordinates inside a Google / Apple Maps link
+export function coordsFromMapsUrl(s) {
+  const t = decodeURIComponent(String(s));
+  const pats = [/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/, /@(-?\d+\.\d+),(-?\d+\.\d+)/, /[?&](?:q|ll|query|destination|daddr|center|sll)=(?:loc:)?(-?\d+\.?\d*)\s*,\s*\+?(-?\d+\.?\d*)/i, /\/(?:search|place|dir)\/(-?\d+\.\d+),\s*\+?(-?\d+\.\d+)/];
+  for (const re of pats) { const m = t.match(re); if (m) { const lat = +m[1], lon = +m[2]; if (Math.abs(lat) <= 90 && Math.abs(lon) <= 180) return { lat, lon }; } }
+  return null;
+}

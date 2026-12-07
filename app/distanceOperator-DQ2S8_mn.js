@@ -1,1 +1,0 @@
-import{OperatorDistance as u}from"./OperatorDistance-BNfPJ0TD.js";import{bT as n,bR as i,f2 as c}from"./index-GPR2--iD.js";const o=new u;function m(e,s,a={}){let{unit:r}=a,t=o.execute(n(e),n(s),null);if(t&&r){let p=i(e);t=c(t,p,r)}return t}o.supportsCurves();export{m as o};

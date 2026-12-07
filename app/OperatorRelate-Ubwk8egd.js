@@ -1,1 +1,0 @@
-import{mj as u,mk as m,ml as c,mm as l}from"./index-GPR2--iD.js";class p{supportsCurves(){return!0}getOperatorType(){return 1}execute(e,r,t,a,s){return u(e,r,t,a,s)}isValidDE9IM(e){return m(e)===0}accelerateGeometry(e,r,t){return c(e,r,t)}canAccelerateGeometry(e){return l(e)}}export{p as OperatorRelate};

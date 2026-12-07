@@ -1,7 +1,8 @@
 // Sharing: my location (works over SMS/WhatsApp even without the app), tracks as GPX/KML.
 import { S } from "./state.js";
-import { $, esc, toast, fmtCoord, fmtLength, fmtDuration, fmtDate, safeName, choiceDialog } from "./util.js";
+import { $, esc, toast, fmtCoord, fmtLength, fmtDuration, fmtDate, safeName, choiceDialog, encodePolyline, decodePolyline, simplifyPath } from "./util.js";
 import { getCurrentFix } from "./gps.js";
+import { openCompass } from "./compass.js";
 
 function mapsLinks(lat, lon) {
   return {
@@ -84,11 +85,28 @@ ${pm}
 }
 export async function shareTrack(t) {
   const how = await choiceDialog("Track kaise share karein?", [
+    { label: "GeoField link (poora rasta, koi bhi browser mein)", value: "link" },
+    { label: "Google Maps mein kholein (route)", value: "gmaps" },
     { label: "GPX file (GeoField / GPS apps / ArcGIS)", value: "gpx" },
     { label: "KML file (Google Earth / Maps)", value: "kml" },
     { label: "Sirf start/end location message", value: "text" },
   ]);
   if (!how) return;
+  if (how === "link") {
+    const pts = simplifyPath(t.points.map((p) => [p[0], p[1]]), 400);
+    const link = `${location.origin}${location.pathname}?trk=${encodeURIComponent(encodePolyline(pts))}&tn=${encodeURIComponent(t.name)}`;
+    return shareText(`🧭 ${t.name} (${fmtLength(t.distance_m)})\nIs link par mera poora rasta map par dikhega:\n${link}`, t.name);
+  }
+  if (how === "gmaps") {
+    const pts = simplifyPath(t.points.map((p) => [p[0], p[1]]), 10);
+    const f = (p) => `${p[1].toFixed(6)},${p[0].toFixed(6)}`;
+    const way = pts.slice(1, -1).slice(0, 8).map(f).join("|");
+    const url = `https://www.google.com/maps/dir/?api=1&origin=${f(pts[0])}&destination=${f(pts[pts.length - 1])}${way ? `&waypoints=${encodeURIComponent(way)}` : ""}&travelmode=driving`;
+    const go = await choiceDialog("Google Maps", [{ label: "Abhi Google Maps mein kholein", value: "open" }, { label: "Link share karein (WhatsApp…)", value: "share" }]);
+    if (go === "open") window.open(url, "_blank");
+    if (go === "share") shareText(`🧭 ${t.name} (${fmtLength(t.distance_m)}) Google Maps par:\n${url}\n\nNote: Google Maps sadak ke hisaab se route banata hai; desert ka exact rasta GeoField link mein hai.`, t.name);
+    return;
+  }
   if (how === "text") {
     const a = t.points[0], b = t.points[t.points.length - 1];
     const text = `🧭 Track: ${t.name}\n${fmtLength(t.distance_m)} • ${fmtDuration(t.duration_s)} • ${fmtDate(t.started_at)}\nStart: ${mapsLinks(a[1], a[0]).google}\nEnd: ${mapsLinks(b[1], b[0]).google}`;
@@ -103,4 +121,36 @@ export async function shareTrack(t) {
   } catch (e) { if (e?.name === "AbortError") return; }
   const { shareOrDownload } = await import("./util.js");
   shareOrDownload(file, file.name);
+}
+
+// ---------------------------------------------------------------- open a shared track link (?trk=...)
+export async function openSharedTrack(encoded, name) {
+  const pts = decodePolyline(encoded);
+  if (pts.length < 2) return toast("Track link sahi nahi", true);
+  const [{ default: Graphic }, { default: Polyline }, { S, WGS84, zoomTo, toView, showSheet }] = await Promise.all([
+    import("@arcgis/core/Graphic.js"), import("@arcgis/core/geometry/Polyline.js"), import("./state.js")]);
+  const line = new Polyline({ paths: [pts], spatialReference: WGS84 });
+  S.toolLayer.add(new Graphic({ geometry: line, symbol: { type: "simple-line", width: 5, color: [234, 88, 12, 0.95], cap: "round", join: "round" } }));
+  S.toolLayer.add(new Graphic({ geometry: { type: "point", x: pts[0][0], y: pts[0][1], spatialReference: WGS84 }, symbol: { type: "simple-marker", size: 12, color: [22, 163, 74, 1], outline: { color: [255, 255, 255, 1], width: 2 } } }));
+  S.toolLayer.add(new Graphic({ geometry: { type: "point", x: pts[pts.length - 1][0], y: pts[pts.length - 1][1], spatialReference: WGS84 }, symbol: { type: "simple-marker", size: 12, color: [220, 38, 38, 1], outline: { color: [255, 255, 255, 1], width: 2 } } }));
+  zoomTo(toView(line));
+  const { lineLength } = await import("./state.js");
+  showSheet({
+    title: `Shared track: ${name || "Track"}`,
+    html: `<div class="note">Kisi ne apna rasta share kiya hai: <b>${esc(name || "Track")}</b> • ${fmtLength(lineLength(line))} • ${pts.length} points. Hara = start, laal = end.</div>
+      <div class="grid2" style="margin-top:10px"><button class="btn primary" id="stSave">Mere tracks mein save</button><button class="btn" id="stNav">Start tak compass</button></div>`,
+    bind: () => {
+      $("#stSave").onclick = async () => {
+        const { db, uid } = await import("./db.js");
+        const { layerAdd } = await import("./fclasses.js");
+        const { trackToGraphic } = await import("./gps.js");
+        const now = Date.now();
+        const t = { uid: uid(), name: name || "Shared track", started_at: now, ended_at: now, duration_s: 0, distance_m: lineLength(line), points: pts.map((p) => [p[0], p[1], now, 0, null, 0]), status: "done", shared: true };
+        await db.put("tracks", t);
+        await layerAdd("tracks", trackToGraphic(t), t.uid);
+        toast("Track save ho gaya (Track tab mein)");
+      };
+      $("#stNav").onclick = () => openCompass({ target: { lon: pts[0][0], lat: pts[0][1], name: "Track start" } });
+    },
+  });
 }

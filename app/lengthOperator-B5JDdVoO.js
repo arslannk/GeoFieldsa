@@ -1,0 +1,1 @@
+import{bY as r,kn as c,lv as o,f6 as s}from"./index-B_8_kMRm.js";function l(e,n={}){let{unit:a}=n,t=c(e).calculateLength2D(),u=o(e);return t&&a&&u&&(t=s(t,u,a)),t}function x(e,n={}){return r("json.lengthOperator","execute","lengthExecute"),l(e,n)}export{x as execute,l as lengthExecute};

@@ -8,6 +8,25 @@ import { openDataList } from "./features.js";
 import { trackPolyline } from "./gps.js";
 import { trackToGpx, trackToKml } from "./share.js";
 import { authStatusHtml, openSignIn } from "./auth.js";
+import { writeShapefile } from "./shpwrite.js";
+import { crsName } from "./crs.js";
+
+function addShapefile(zip, folder, fc, recs) {
+  const w = writeShapefile(fc, recs);
+  const b = `${folder}${safeName(fc.name).replace(/\s+/g, "_")}`;
+  zip.file(`${b}.shp`, w.shp); zip.file(`${b}.shx`, w.shx); zip.file(`${b}.dbf`, w.dbf); zip.file(`${b}.cpg`, w.cpg);
+  if (w.prj) zip.file(`${b}.prj`, w.prj);
+  zip.file(`${b}_fields.txt`, `Coordinate system: ${crsName(fc.crs || 4326)}\nDBF field names (10 chars) = GeoField fields:\n${w.fieldMap.join("\n")}\n`);
+}
+export async function exportFcShapefile(fc) {
+  const recs = await db.byIndex("features", "fcId", fc.id);
+  if (!recs.length) return toast("Is class mein koi feature nahi", true);
+  const zip = new JSZip();
+  addShapefile(zip, "", fc, recs);
+  const blob = await zip.generateAsync({ type: "blob", compression: "DEFLATE" });
+  shareOrDownload(blob, `${safeName(fc.name)}_shp_${stamp()}.zip`);
+  toast(`Shapefile: ${crsName(fc.crs || 4326)}`, false, 4000);
+}
 
 // Esri JSON / geometry object (WGS84) → GeoJSON geometry (RFC 7946 ring order)
 export function geojsonFromGraphic(g) {
@@ -78,10 +97,11 @@ export async function exportZip(withMedia) {
   const schema = [];
   for (const fc of sortedFcs()) {
     const recs = features.filter((f) => f.fcId === fc.id);
-    schema.push({ name: fc.name, geometryType: fc.geometryType, fields: fc.fields, count: recs.length });
+    schema.push({ name: fc.name, geometryType: fc.geometryType, crs: crsName(fc.crs || 4326), fields: fc.fields, count: recs.length });
     if (!recs.length) continue;
     zip.file(`${safeName(fc.name)}.geojson`, JSON.stringify(fcToGeoJSON(fc, recs, attsBy, withMedia ? folderOf : null), null, 1));
     zip.file(`kml/${safeName(fc.name)}.kml`, fcToKml(fc, recs));
+    addShapefile(zip, "shapefile/", fc, recs);
     if (withMedia) recs.forEach((r) => (attsBy[r.uid] || []).forEach((a) => zip.file(`attachments/${folderOf(fc, r)}/${a.name}`, a.blob)));
   }
   zip.file("schema.json", JSON.stringify(schema, null, 1));
@@ -94,7 +114,7 @@ export async function exportZip(withMedia) {
       features: done.map((t) => ({ type: "Feature", id: t.uid, geometry: geojsonFromGraphic(trackPolyline(t.points)), properties: { name: t.name, started_at: new Date(t.started_at).toISOString(), ended_at: new Date(t.ended_at).toISOString(), distance_m: +t.distance_m.toFixed(2), duration_s: Math.round(t.duration_s), points: t.points.length } })),
     }, null, 1));
   }
-  zip.file("README.txt", `GeoField export ${new Date().toISOString()}\nCoordinate system: WGS 1984 (EPSG:4326)\n<FeatureClass>.geojson: one file per feature class (ArcGIS Pro: JSON To Features)\nkml/: same data as KML (Google Earth / ArcGIS Pro: KML To Layer)\nschema.json: field definitions\ntracks.gpx / tracks.geojson: GPS tracks\nattachments/<class>/<feature>/: photos, videos, audio\n`);
+  zip.file("README.txt", `GeoField export ${new Date().toISOString()}\nCoordinate system: WGS 1984 (EPSG:4326)\n<FeatureClass>.geojson: one file per feature class, WGS 84 (ArcGIS Pro: JSON To Features)\nshapefile/: one shapefile per feature class in its own coordinate system (.prj included)\nkml/: same data as KML (Google Earth / ArcGIS Pro: KML To Layer)\nschema.json: field definitions\ntracks.gpx / tracks.geojson: GPS tracks\nattachments/<class>/<feature>/: photos, videos, audio\n`);
   const blob = await zip.generateAsync({ type: "blob", compression: withMedia ? "STORE" : "DEFLATE" });
   await shareOrDownload(blob, `GeoField_export_${stamp()}.zip`);
   toast(`Export: ${fmtBytes(blob.size)}`);
@@ -117,7 +137,7 @@ export async function openMorePanel() {
       </div>
       <div class="stack" style="margin-top:12px">
         <button class="btn primary" id="mList">Mera data (list)</button>
-        <button class="btn" id="mZip">Export ZIP (GeoJSON + KML + GPX + media)</button>
+        <button class="btn" id="mZip">Export ZIP (Shapefile + GeoJSON + KML + GPX + media)</button>
         <button class="btn" id="mZipLite">Export ZIP (bina media)</button>
         <button class="btn" id="mSign">ArcGIS account</button>
         <button class="btn" id="mSettings">Settings</button>
@@ -199,6 +219,16 @@ async function downloadAppForOffline() {
       }));
       toast(`Offline download: ${Math.round((done / files.length) * 100)}%`, false, 10000);
     }
+    // label fonts (static.arcgis.com) for offline labels: Latin + Arabic ranges
+    try {
+      const fcache = await caches.open("geofield-fonts");
+      const stacks = ["arial-unicode-ms-regular", "arial-unicode-ms-bold", "noto-sans-regular", "noto-sans-bold", "noto-sans-italic", "noto-sans-bold-italic", "noto-serif-regular", "noto-serif-bold"];
+      const ranges = ["0-255", "256-511", "1536-1791", "1792-2047", "8192-8447", "64256-64511", "65024-65279", "65280-65535"];
+      const urls = stacks.flatMap((st) => ranges.map((r) => `https://static.arcgis.com/fonts/${st}/${r}.pbf`));
+      for (let i = 0; i < urls.length; i += 8) {
+        await Promise.all(urls.slice(i, i + 8).map(async (u) => { if (!(await fcache.match(u))) { const r = await fetch(u, { mode: "cors" }); if (r.ok) await fcache.put(u, r); } }));
+      }
+    } catch (e) { console.warn("fonts", e); }
     toast("App offline ke liye tayyar hai ✓", false, 4000);
   } catch (e) {
     toast(`Offline download fail: ${e.message}`, true, 5000);

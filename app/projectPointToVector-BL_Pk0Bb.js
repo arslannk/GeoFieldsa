@@ -1,0 +1,1 @@
+import{aw as r,fm as l,fo as c,bl as i,aC as o}from"./index-B_8_kMRm.js";function u(a,e,t,f){if(r(a.spatialReference,t))return s[0]=a.x,s[1]=a.y,s[2]=a.z??0,l(s,a.spatialReference,0,e,t,0);let n=c(a,t,f);return n?(e[0]=n.x,e[1]=n.y,e[2]=n.z??0,!0):!1}async function m(a,e,t,f){return await o(a.spatialReference,t,null,f),u(a,e,t)}const s=i();export{u as a,m as o};
