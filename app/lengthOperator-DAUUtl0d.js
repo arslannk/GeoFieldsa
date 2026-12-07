@@ -1,1 +1,0 @@
-import{c6 as r,c4 as a,fh as c,c7 as o}from"./index-DfFRI9f8.js";function l(e,u={}){let{unit:s}=u,t=r(e).calculateLength2D();if(t&&s){let n=a(e);t=c(t,n,s)}return t}function h(e,u={}){return o("lengthOperator","execute","lengthExecute"),l(e,u)}const g=!0,i=!0;export{h as execute,l as lengthExecute,g as lengthSupportsCurves,i as supportsCurves};

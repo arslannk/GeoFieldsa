@@ -1,1 +1,0 @@
-import{aI as s,fx as n,f1 as o,av as c}from"./index-DfFRI9f8.js";import{a as i}from"./projectPointToVector-Del4RRG_.js";function t(a,r,l,f){return r==null||f==null||a.length<2?!1:s(r,f)?n(a,r,0,l,f,0,1):(e.x=a[0],e.y=a[1],e.z=a[2],e.spatialReference=r,i(e,l,f))}const e=o(0,0,0,c.WGS84);export{t as o};

@@ -1,1 +1,0 @@
-import{bX as b,es as c,ei as f,bL as n,bw as i}from"./index-DfFRI9f8.js";import{o as e}from"./projectVectorToVector-6-hLbgv9.js";function x(r,m,t,a,$){b(o,r),c(s,r,m),e(o,t,o,$),e(s,t,s,$),f(a,s,o),n(a,a)}const o=i(),s=i();export{x as o};

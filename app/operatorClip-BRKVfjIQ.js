@@ -1,0 +1,1 @@
+import{df as s,dV as a}from"./index-p1UUobKi.js";const t=new s;function c(e,n,r){return t.execute(e,n,r,null)}function f(e,n,r){let u=t.executeMany(new a(e),n,r,null);return Array.from(u)}function p(){return t.supportsCurves()}export{c as execute,f as executeMany,p as supportsCurves};

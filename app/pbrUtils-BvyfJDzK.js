@@ -1,1 +1,0 @@
-import{bm as a,h2 as l,h3 as c}from"./index-DfFRI9f8.js";function m({normalTexture:n,metallicRoughnessTexture:o,metallicFactor:e,roughnessFactor:u,emissiveTexture:t,emissiveFactor:r,occlusionTexture:s}){return n==null&&o==null&&t==null&&(r==null||a(r,c))&&s==null&&(u==null||u===1)&&(e==null||e===1)}const x=l(1,1,.5),h=l(0,.6,.2),T=l(0,1,.2);export{h as a,x as i,T as o,m as r};

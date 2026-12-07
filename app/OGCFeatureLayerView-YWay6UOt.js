@@ -1,1 +1,0 @@
-import{as as a,at as r}from"./index-DfFRI9f8.js";import{G as l}from"./FeatureLikeLayerView-Dkd6GYbY.js";class t extends l{constructor(){super(...arguments),this.layer=null}get availableFields(){return this.layer.fieldsIndex.fields.map(e=>e.name)}}a([r({readOnly:!0})],t.prototype,"availableFields",null);export{t as r};

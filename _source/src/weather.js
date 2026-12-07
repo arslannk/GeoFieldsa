@@ -128,7 +128,10 @@ function paintChip() {
   const old = Date.now() - wx.t > 3 * 3600 * 1000;
   const dust = wx.aq?.current?.dust;
   const dl = dustLevel(dust);
-  chip.innerHTML = `${wxIcon(c.weather_code, c.is_day, 20)}<b>${Math.round(c.temperature_2m)}°</b>${dl && dust >= 150 ? dustIcon(16) : ""}${old ? '<span class="wx-old">•</span>' : ""}`;
+  // the dust model (CAMS) often over-estimates over Arabia: flag dust on the chip only when the
+  // forecast visibility agrees that it is actually dusty
+  const dusty = dl && dust >= 150 && c.visibility != null && c.visibility < 5000;
+  chip.innerHTML = `${wxIcon(c.weather_code, c.is_day, 20)}<b>${Math.round(c.temperature_2m)}°</b>${dusty ? dustIcon(16) : ""}${old ? '<span class="wx-old">•</span>' : ""}`;
   chip.title = `${desc(c.weather_code)} • ${Math.round(c.temperature_2m)}°C${old ? " (purana data)" : ""}`;
   chip.classList.toggle("stale", old);
 }
@@ -190,8 +193,8 @@ export async function openWeather() {
       <div class="wx-grid">
         <div><span>Hawa</span><b>${arrow(c.wind_direction_10m)} ${Math.round(c.wind_speed_10m)} km/h ${cardinal(c.wind_direction_10m)}</b><small>Jhonke ${Math.round(c.wind_gusts_10m)} km/h</small></div>
         <div><span>Nami (humidity)</span><b>${Math.round(c.relative_humidity_2m)}%</b><small>Baadal ${Math.round(c.cloud_cover ?? 0)}%</small></div>
-        <div><span>Gard / dust</span><b style="color:${dlv?.c || "inherit"}">${dust != null ? `${Math.round(dust)} µg/m³` : "—"}</b><small>${esc(dlv?.t || "data nahi")}</small></div>
-        <div><span>Hawa ka mayar (US AQI)</span><b style="color:${alv?.c || "inherit"}">${aqi != null ? Math.round(aqi) : "—"}</b><small>${esc(alv?.t || "")}${pm10 != null ? ` • PM10 ${Math.round(pm10)}` : ""}</small></div>
+        <div><span>Gard / dust (model andaza)</span><b style="color:${dlv?.c || "inherit"}">${dust != null ? `${Math.round(dust)} µg/m³` : "—"}</b><small>${esc(dlv?.t || "data nahi")}</small></div>
+        <div><span>Hawa ka mayar (US AQI, model)</span><b style="color:${alv?.c || "inherit"}">${aqi != null ? Math.round(aqi) : "—"}</b><small>${esc(alv?.t || "")}${pm10 != null ? ` • PM10 ${Math.round(pm10)}` : ""}</small></div>
         <div><span>UV (aaj max)</span><b>${dl.uv_index_max?.[0] != null ? dl.uv_index_max[0].toFixed(1) : "—"}</b><small>${uvLevel(dl.uv_index_max?.[0])}</small></div>
         <div><span>Visibility</span><b>${c.visibility != null ? (c.visibility >= 10000 ? "10+ km" : `${(c.visibility / 1000).toFixed(1)} km`) : "—"}</b><small>Pressure ${c.surface_pressure != null ? Math.round(c.surface_pressure) : "—"} hPa</small></div>
         <div><span>Sooraj nikle</span><b>${hhmm(dl.sunrise?.[0])}</b><small>Doobe ${hhmm(dl.sunset?.[0])}</small></div>
@@ -214,7 +217,8 @@ export async function openWeather() {
           <span class="wx-wind">${arrow(dl.wind_direction_10m_dominant?.[i] ?? 0, 12)} ${Math.round(dl.wind_speed_10m_max[i])}<small>/${Math.round(dl.wind_gusts_10m_max?.[i] ?? 0)}</small></span>
           ${dd != null && dd >= 150 ? `<span class="wx-dust" style="color:${ddl.c}" title="${esc(ddl.t)}">${dustIcon(14)}</span>` : `<span class="wx-dust"></span>`}
         </div>`; }).join("")}</div>
-      <div class="muted" style="margin-top:6px">Hawa: km/h (max / jhonke). ${dustIcon(12)} = us din gard (dust) ka imkaan (≥150 µg/m³).</div>
+      <div class="muted" style="margin-top:6px">Hawa: km/h (max / jhonke). ${dustIcon(12)} = model ke mutabiq us din gard (≥150 µg/m³).</div>
+      <div class="note" style="margin-top:8px">Gard aur AQI ki values CAMS satellite/model ka andaza hain, zameeni sensor nahi. Arabia par ye model aksar zyada batata hai — asal halat ke liye visibility aur NCM ki warnings dekhein.</div>
       <div class="grid2" style="margin-top:12px">
         <button class="btn" id="wxHere">Map center ka mausam</button>
         <button class="btn" id="wxGps">Meri GPS location ka</button>
