@@ -1,0 +1,1 @@
+import{dc as a,dR as u}from"./index-tyWNh0ac.js";const t=new a;function l(e,r){return t.accelerateGeometry(e,r,1)}function f(e,r,n){return t.execute(e,r,n,null)}function i(e,r,n,c){let o=t.executeMany(new u(e),new u([r]),n,null,c);return Array.from(o)}function p(){return t.supportsCurves()}export{l as accelerateGeometry,f as execute,i as executeMany,p as supportsCurves};

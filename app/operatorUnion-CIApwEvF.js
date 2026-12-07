@@ -1,0 +1,1 @@
+import{lG as r,dR as s}from"./index-tyWNh0ac.js";const t=new r;function a(e,n,u){return t.execute(e,n,u,null)}function c(e,n){return t.executeMany(new s(e),n,null).next()}function p(){return t.supportsCurves()}export{a as execute,c as executeMany,p as supportsCurves};

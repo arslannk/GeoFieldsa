@@ -1,0 +1,1 @@
+import{mo as o,lE as r,ku as u,c3 as i}from"./index-tyWNh0ac.js";const a=new o;function c(e,t,n){return a.execute(e,t,n)}function s(e,t){let n=r(e);return c(n.getGeometry(),u(t),n.getSpatialReference())}function f(e,t){return i("json.disjointOperator","execute","disjointExecute"),s(e,t)}export{s as disjointExecute,f as execute};
