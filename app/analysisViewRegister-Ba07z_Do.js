@@ -1,0 +1,1 @@
+import{cs as l,e1 as s}from"./index-NEic1L8T.js";function d(){let n=new WeakMap,i=(e,t)=>{let r=n.get(e);r&&(r.delete(t),r.size===0&&n.delete(e))};return{register(e,t){return l(n,e,()=>new Set).add(t),s(()=>i(e,t))},forEveryOther(e,t,r){let o=n.get(e);if(o)for(let f of o)f!==t&&r(f)}}}export{d as n};

@@ -1,0 +1,1 @@
+import{ap as r,bs as t,bt as s}from"./index-NEic1L8T.js";import{l as o}from"./GroupLayerView-PHZiXIC7.js";import"./LayerView-DhWJRF4a.js";let e=class extends o{constructor(){super(...arguments),this.type="group"}};r([t()],e.prototype,"view",void 0),e=r([s("esri.views.3d.layers.GroupLayerView3D")],e);const c=e;export{c as default};

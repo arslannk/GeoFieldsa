@@ -1,4 +1,4 @@
-// Team sync UI: server setup, sign in / sign up, sync status, members (admin approval), media options.
+// Team sync UI: server setup, sign in / sign up, sync status, default sharing, media options (members live only in the database).
 import { S, showSheet, saveSettings } from "./state.js";
 import { db } from "./db.js";
 import { $, $$, esc, toast, confirmDialog, fmtDate } from "./util.js";
@@ -7,7 +7,7 @@ import { sync, syncNow, onSyncState, countPending, prepareForUser, dropRemoteDat
 
 const STATE_TEXT = {
   off: "Sign in nahi", idle: "Synced", syncing: "Sync ho raha hai…", offline: "Offline — network aane par sync hoga",
-  pending: "Admin approval ka intezar", error: "Sync error",
+  pending: "Is account ka access band hai", error: "Sync error",
 };
 
 // ---------------------------------------------------------------- top chip
@@ -20,7 +20,7 @@ export function bindSyncChip() {
     chip.className = `chip sync ${sync.state}`;
     const p = sync.pending ? ` ${sync.pending}` : "";
     chip.textContent = { idle: `☁ ✓${p}`, syncing: "☁ ⟳", offline: `☁ ✕${p}`, pending: "☁ ⏳", error: `☁ !${p}`, off: "☁" }[sync.state] || "☁";
-    chip.title = `${STATE_TEXT[sync.state] || ""}${sync.pending ? ` • ${sync.pending} changes baqi` : ""}`;
+    chip.title = `${STATE_TEXT[sync.state] || ""}${sync.live ? " • live" : ""}${sync.pending ? ` • ${sync.pending} changes baqi` : ""}`;
   };
   onSyncState(paint);
   paint();
@@ -61,11 +61,13 @@ export async function openTeam(onBack = null) {
   if (!cloud.isSignedIn()) return openAuth(onBack);
   const user = cloud.cloudUser();
   const m = sync.member;
-  const isAdmin = !!m?.is_admin && m?.approved;
   const sharedFcs = [...S.fcs.values()].filter((f) => !f._remote && f.shared).length;
   const ownFcs = [...S.fcs.values()].filter((f) => !f._remote).length;
   const teamFcs = [...S.fcs.values()].filter((f) => f._remote).length;
+  const teamLayers = S.offline.filter((o) => o.rec._remote).length;
   const st = S.settings;
+  const sd = st.shareDefaults || {};
+  const sw = (id, on, label) => `<label class="row" style="margin:6px 0"><label class="switch"><input type="checkbox" id="${id}" ${on ? "checked" : ""}><span></span></label><span>${label}</span></label>`;
   showSheet({
     title: "Team sync",
     tall: true,
@@ -73,22 +75,27 @@ export async function openTeam(onBack = null) {
     html: `
       <div class="note team-status" id="tmStatus"></div>
       <div class="grid2" style="margin-top:8px">
-        <button class="btn primary" id="tmSync">Abhi sync karein</button>
-        <button class="btn" id="tmInvite">Team ko invite link</button>
+        <button class="btn" id="tmSync">Abhi sync karein</button>
+        <button class="btn primary" id="tmInvite">Team ko invite link</button>
       </div>
       <div class="sec">Aap</div>
       <dl class="kv">
         <dt>Naam</dt><dd>${esc(m?.name || user.name || "—")} <button class="btn sm" id="tmName">Badlein</button></dd>
         <dt>Email</dt><dd>${esc(user.email || "")}</dd>
-        <dt>Role</dt><dd>${m ? (m.approved ? (m.is_admin ? "Admin" : "Member") : "Approval baqi") : "—"}</dd>
       </dl>
+      <div class="sec">Naya data — default sharing</div>
+      <div class="muted">Jo cheez ab banayein/import karein, wo khud team ke saath share ho ya private rahe. Baad mein har cheez alag se badal sakte hain.</div>
+      ${sw("sdFc", sd.fc, "Nayi feature classes (layers) share")}
+      ${sw("sdTrack", sd.track, "Naye recorded tracks share")}
+      ${sw("sdBm", sd.bookmark, "Naye bookmarks share")}
+      ${sw("sdLayer", sd.layer, "Imported layers (Shapefile / KML / GeoJSON / offline copies) share")}
       <div class="sec">Kya share ho raha hai</div>
       <div class="note">
-        • Aap ki <b>${sharedFcs}/${ownFcs}</b> feature classes team ke saath shared hain (Contents → layer ⋯ → "Team ke saath share").<br>
-        • Har feature ko alag se bhi Shared/Private kar sakte hain (feature par tap → "Team ke saath sharing").<br>
-        • Tracks aur bookmarks: har ek ke menu mein share option.<br>
-        • Aap ka <b>sara data</b> (shared ho ya private) aap ki apni sab devices par sync hota hai — same account se sign in karein.<br>
-        • Team ka data jo aap ko dikh raha hai: <b>${teamFcs}</b> layers (Contents → "Team data").
+        • Aap ki <b>${sharedFcs}/${ownFcs}</b> feature classes shared hain (Contents → layer ⋯ → "Team ke saath share").<br>
+        • Ek feature: feature par tap → "Team ke saath sharing" (Layer ke mutabiq / Hamesha share / Private).<br>
+        • Imported layer: Contents → layer ⋯ → "Team ke saath share". Track: track kholein → switch. Bookmarks: ★ → har bookmark ka menu, ya "Mere sab bookmarks share".<br>
+        • Aap ka <b>sara data</b> (shared ho ya private) aap ki apni sab devices par khud sync hota hai.<br>
+        • Team ka data jo aap ko dikh raha hai: <b>${teamFcs}</b> feature classes, <b>${teamLayers}</b> imported layers (Contents mein 👥 ke saath).
       </div>
       <div class="sec">Media (photo / video / audio)</div>
       <label class="field">Meri media upload
@@ -100,8 +107,6 @@ export async function openTeam(onBack = null) {
           <option value="off" ${st.syncMediaDl === "off" ? "selected" : ""}>Sirf tap karne par</option>
         </select></label>
       <button class="btn" id="tmMedia" style="width:100%;margin-top:8px">Sab team media abhi download karein (desert se pehle)</button>
-      ${m?.approved ? `<div class="sec">Members (${sync.members.length})</div><div class="list" id="tmMembers">${membersHtml(isAdmin, user.id)}</div>
-      ${isAdmin ? `<div class="muted" style="margin-top:6px">Naya member: invite link bhejein → wo account banaye → yahan "Approve" karein. Approve se pehle wo kuch nahi dekh sakta.</div>` : ""}` : ""}
       <div class="sec">Account</div>
       <div class="grid2">
         <button class="btn" id="tmOut">Sign out</button>
@@ -114,8 +119,8 @@ export async function openTeam(onBack = null) {
         box.className = `note team-status ${sync.state}`;
         box.innerHTML = `<b>${STATE_TEXT[sync.state] || sync.state}</b>${sync.state === "syncing" && sync.progress ? ` — ${esc(sync.progress)}` : ""}
           ${sync.error ? `<br><span class="err">${esc(sync.error)}</span>` : ""}
-          <br>Baqi changes: <b>${sync.pending}</b> • Aakhri sync: ${sync.last ? fmtDate(sync.last) : "abhi nahi"}
-          ${sync.state === "pending" ? `<br>Team admin ko bolein ke More → Team sync → Members mein aap ko <b>Approve</b> kare. Tab tak aap ka data phone par mehfooz hai.` : ""}`;
+          <br>${sync.live ? "⚡ Live: doosri devices ki changes foran aati hain" : "Har 45 second par check"} • Baqi changes: <b>${sync.pending}</b> • Aakhri sync: ${sync.last ? fmtDate(sync.last) : "abhi nahi"}
+          ${sync.state === "pending" ? `<br>Admin ne is account ka access rok diya hai. Aap ka data phone par mehfooz hai.` : ""}`;
       };
       const off = onSyncState(paint);
       const obs = new MutationObserver(() => { if (!document.body.contains(el) || !$("#tmStatus")) { off(); obs.disconnect(); } });
@@ -125,7 +130,7 @@ export async function openTeam(onBack = null) {
       $("#tmSync").onclick = async () => { await syncNow(); if (sync.state === "idle") toast("Sync mukammal"); openTeam(onBack); };
       $("#tmInvite").onclick = async () => {
         const link = inviteLink();
-        const text = `GeoField team mein shamil hon: ${link}\n(Link kholein → account banayein → admin approve karega)`;
+        const text = `GeoField team mein shamil hon: ${link}\n(Link kholein → More → Team sync → Naya account)`;
         try { if (navigator.share) await navigator.share({ title: "GeoField team", text }); else { await navigator.clipboard.writeText(link); toast("Link copy ho gaya"); } }
         catch (e) { if (e.name !== "AbortError") { try { await navigator.clipboard.writeText(link); toast("Link copy ho gaya"); } catch { /* */ } } }
       };
@@ -146,14 +151,11 @@ export async function openTeam(onBack = null) {
         btn.textContent = "Sab team media abhi download karein (desert se pehle)";
         toast(r.total ? `${r.ok}/${r.total} files download ho gayin` : "Sab media pehle se phone mein hai");
       };
-      const bindMembers = () => $$("[data-mem]", el).forEach((b) => (b.onclick = () => memberAction(b.dataset.mem, b.dataset.act, onBack)));
-      bindMembers();
-      // fresh member list (new sign-ups waiting for approval) every time the panel opens
-      syncNow().then(() => {
-        const box = $("#tmMembers");
-        if (box && document.body.contains(el)) { box.innerHTML = membersHtml(isAdmin, user.id); bindMembers(); }
-        else if (!box && sync.member?.approved && !m?.approved && document.body.contains(el)) openTeam(onBack);
-      }).catch(() => {});
+      const setDef = async (k, v) => { S.settings.shareDefaults = { ...(S.settings.shareDefaults || {}), [k]: v }; await saveSettings(); };
+      $("#sdFc").onchange = (e) => setDef("fc", e.target.checked);
+      $("#sdTrack").onchange = (e) => setDef("track", e.target.checked);
+      $("#sdBm").onchange = (e) => setDef("bookmark", e.target.checked);
+      $("#sdLayer").onchange = (e) => setDef("layer", e.target.checked);
       $("#tmOut").onclick = async () => {
         const n = await countPending();
         const keep = await confirmDialog("Sign out?", `${n ? `<b>${n} changes abhi server par nahi gaye</b> — wo phone par rahenge aur agli sign in par jayenge.<br>` : ""}Team members ka data is device se hata diya jayega; aap ka apna data phone par rahega.`, "Sign out", true);
@@ -167,41 +169,6 @@ export async function openTeam(onBack = null) {
   });
 }
 
-function membersHtml(isAdmin, myId) {
-  return sync.members.map((x) => `
-    <div class="item"><div class="gicon">${x.is_admin ? "★" : x.approved ? "👤" : "⏳"}</div>
-      <div class="body"><div class="t">${esc(x.name || x.email)}${x.user_id === myId ? " (aap)" : ""}</div><div class="s">${esc(x.email || "")} • ${x.approved ? (x.is_admin ? "Admin" : "Member") : "Approval baqi"}</div></div>
-      ${isAdmin && x.user_id !== myId ? `
-        ${x.approved ? "" : `<button class="btn sm primary" data-mem="${esc(x.user_id)}" data-act="approve">Approve</button>`}
-        <button class="btn sm" data-mem="${esc(x.user_id)}" data-act="menu">⋯</button>` : ""}
-    </div>`).join("");
-}
-async function memberAction(userId, act, onBack) {
-  const x = sync.members.find((m) => m.user_id === userId);
-  if (!x) return;
-  const { choiceDialog } = await import("./util.js");
-  if (act === "menu") {
-    act = await choiceDialog(x.name || x.email, [
-      ...(x.approved ? [{ label: "Access rok dein (unapprove)", value: "block" }] : [{ label: "Approve", value: "approve" }]),
-      { label: x.is_admin ? "Admin hatayein" : "Admin banayein", value: "admin" },
-      { label: "Team se nikaal dein", value: "remove" },
-    ]);
-    if (!act) return;
-  }
-  try {
-    if (act === "approve") await cloud.patch("gf_members", `user_id=eq.${userId}`, { approved: true });
-    if (act === "block") await cloud.patch("gf_members", `user_id=eq.${userId}`, { approved: false, is_admin: false });
-    if (act === "admin") await cloud.patch("gf_members", `user_id=eq.${userId}`, { is_admin: !x.is_admin, approved: true });
-    if (act === "remove") {
-      if (!(await confirmDialog("Member nikaal dein?", `${esc(x.name || x.email)} team ka data nahi dekh sakega. Uska apna data server par rahega. Account khud Supabase Dashboard → Authentication se delete hota hai.`, "Nikaal dein", true))) return;
-      await cloud.remove("gf_members", `user_id=eq.${userId}`);
-    }
-    toast("Ho gaya");
-  } catch (e) { toast(e.message, true, 5000); }
-  await syncNow();
-  openTeam(onBack);
-}
-
 // ---------------------------------------------------------------- sign in / up
 function openAuth(onBack) {
   showSheet({
@@ -209,7 +176,7 @@ function openAuth(onBack) {
     tall: true,
     onBack,
     html: `
-      <div class="note">Sign in ke baad aap ka data aap ki <b>sab devices</b> par sync hoga, aur jo layers/features aap "share" karein wo team ke approved members ko dikhenge. Internet na ho to app pehle ki tarah offline chalti rahegi.</div>
+      <div class="note">Sign in ke baad aap ka data aap ki <b>sab devices</b> par sync hoga, aur jo layers/features aap "share" karein wo team members ko dikhenge. Internet na ho to app pehle ki tarah offline chalti rahegi.</div>
       <div class="tabs" style="margin-top:10px"><button data-m="in" class="on">Sign in</button><button data-m="up">Naya account</button></div>
       <div class="stack">
         <label class="field" id="auNameF" hidden>Naam (team ko dikhega)<input type="text" id="auName" autocomplete="name" /></label>
@@ -239,7 +206,7 @@ function openAuth(onBack) {
             const r = await cloud.signUp(email, pass, name || email.split("@")[0]);
             if (r.confirmEmail) {
               btn.disabled = false; btn.textContent = "Account banayein";
-              return showSheet({ title: "Email confirm karein", onBack: () => openAuth(onBack), html: `<div class="note">Aap ke email par confirmation link bheja gaya hai. Link kholne ke baad yahan <b>Sign in</b> karein.<br><br><small>Admin: Supabase → Authentication → Sign In / Providers → Email → "Confirm email" band kar dein to ye step nahi aayega (approval phir bhi admin hi dega).</small></div>` });
+              return showSheet({ title: "Email confirm karein", onBack: () => openAuth(onBack), html: `<div class="note">Aap ke email par confirmation link bheja gaya hai. Link kholne ke baad yahan <b>Sign in</b> karein.<br><br><small>Admin: Supabase → Authentication → Sign In / Providers → Email → "Confirm email" band kar dein to ye step nahi aayega.</small></div>` });
             }
           } else await cloud.signIn(email, pass);
           await afterSignIn();
@@ -275,7 +242,7 @@ function openServerSetup(onBack) {
         <li><b>supabase.com</b> par free account → <b>New project</b> (region: Middle East / Europe).</li>
         <li>Project → <b>SQL Editor</b> → neeche wala setup SQL paste → <b>Run</b>.</li>
         <li>Project → <b>Settings → API Keys</b>: <b>Project URL</b> aur <b>Publishable key</b> (ya legacy "anon" key) yahan paste karein.</li>
-        <li>Pehla account jo banega wo <b>Admin</b> hoga.</li>
+        <li>Har naya account khud shamil ho jata hai; sign-ups, sign-ins aur har change Supabase → Table Editor → <b>gf_activity</b> mein log hote hain.</li>
       </ol>
       <button class="btn" id="svSql" style="width:100%">Setup SQL copy / share karein</button>
       <div class="stack" style="margin-top:10px">

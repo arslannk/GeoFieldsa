@@ -49,7 +49,11 @@ export const DEFAULT_SETTINGS = {
   exportUrl: "https://tiledbasemaps.arcgis.com/arcgis/rest/services/World_Imagery/MapServer",
   syncMedia: "auto",
   syncMediaDl: "auto",
+  shareDefaults: { fc: false, track: false, bookmark: false, layer: false },
 };
+
+// team-sharing default for newly created things (Team sync → Default sharing)
+export const shareDefault = (kind) => !!S.settings?.shareDefaults?.[kind];
 
 export async function saveSettings() {
   await db.kvSet("settings", S.settings);

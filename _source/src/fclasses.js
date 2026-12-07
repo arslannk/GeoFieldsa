@@ -260,7 +260,7 @@ export function openNewFcDialog(onDone) {
         let crs = $("#nfCrs").value;
         if (crs === "utm-auto") { const c = S.view.center; const g = toGeo(c); crs = utmZoneOf(g.x, g.y); }
         const fc = {
-          id: `fc-${uid().slice(0, 8)}`, name, geometryType, fields, created: Date.now(), crs: +crs || 4326, source: { kind: "app" }, order: Math.max(-1, ...sortedFcs().map((x) => x.order ?? 0)) + 1,
+          id: `fc-${uid().slice(0, 8)}`, name, geometryType, fields, created: Date.now(), shared: shareDefault("fc"), crs: +crs || 4326, source: { kind: "app" }, order: Math.max(-1, ...sortedFcs().map((x) => x.order ?? 0)) + 1,
           labelField: fields.find((f) => f.type === "text")?.name || null, renderer: { type: "simple" },
           symbol: geometryType === "point" ? { color: c, size: 12, marker: "circle", opacity: 1, outlineColor: "#ffffff", outlineWidth: 2 }
             : geometryType === "polyline" ? { color: c, width: 3.5, lineStyle: "solid", opacity: 1 }
@@ -579,7 +579,7 @@ export async function openAttributeTableSheet(layer, { title, onBack = null, fc 
     },
   });
 }
-import { measureOf } from "./state.js";
+import { measureOf, shareDefault } from "./state.js";
 function measureCache(g) {
   return measureOf(g.spatialReference?.isWGS84 ? g : toGeo(g));
 }

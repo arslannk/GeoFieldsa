@@ -3,7 +3,7 @@ import FeatureLayer from "@arcgis/core/layers/FeatureLayer.js";
 import Graphic from "@arcgis/core/Graphic.js";
 import Point from "@arcgis/core/geometry/Point.js";
 import { db, uid } from "./db.js";
-import { S, WGS84, showSheet, toGeo, toView, stamp } from "./state.js";
+import { S, WGS84, showSheet, toGeo, toView, stamp, shareDefault, saveSettings } from "./state.js";
 import { $, $$, esc, toast, confirmDialog, promptDialog, choiceDialog, fmtDate, coordsFromMapsUrl, shareOrDownload } from "./util.js";
 import { orderLayers } from "./layers.js";
 import { labelingFor } from "./labels.js";
@@ -48,7 +48,7 @@ async function removeFromLayer(id) {
   bmOids.delete(id);
 }
 export async function addBookmark({ name, lon, lat, zoom = null, note = "", source = "app" }) {
-  const b = { id: `bm-${uid().slice(0, 10)}`, name: name || "Bookmark", lon, lat, zoom, note, source, created: Date.now() };
+  const b = { id: `bm-${uid().slice(0, 10)}`, name: name || "Bookmark", lon, lat, zoom, note, source, created: Date.now(), shared: shareDefault("bookmark") };
   await db.put("bookmarks", b);
   await addToLayer([b]);
   return b;
@@ -180,6 +180,8 @@ export async function openBookmarks(search = "") {
         <button class="btn" id="bmGps">+ Meri GPS location</button>
       </div>
       <label class="row" style="margin:10px 0"><label class="switch"><input type="checkbox" id="bmVis" ${S.bookmarksLayer.visible ? "checked" : ""}><span></span></label><span>Map par stars dikhayein</span></label>
+      <label class="row" style="margin:0 0 6px"><label class="switch"><input type="checkbox" id="bmShareNew" ${shareDefault("bookmark") ? "checked" : ""}><span></span></label><span>Naye bookmarks team ke saath share hon</span></label>
+      ${all.some((b) => !b._remote) ? `<div class="grid2" style="margin-bottom:10px"><button class="btn sm" id="bmShareAll">Mere sab bookmarks share</button><button class="btn sm" id="bmPrivAll">Sab private</button></div>` : ""}
       <input type="search" id="bmSearch" placeholder="Bookmarks mein search…" value="${esc(search)}" />
       <div class="list" style="margin-top:8px">${list.slice(0, 400).map((b) => `
         <div class="item tap" data-id="${esc(b.id)}"><div class="gicon" style="color:#d97706">★</div>
@@ -201,6 +203,15 @@ export async function openBookmarks(search = "") {
         const { getCurrentFix } = await import("./gps.js");
         try { const f = await getCurrentFix(); if (await bookmarkHere(f.lon, f.lat, "Meri location")) openBookmarks(); } catch (e) { toast("GPS location nahi mili", true); }
       };
+      $("#bmShareNew").onchange = async (e) => { S.settings.shareDefaults = { ...(S.settings.shareDefaults || {}), bookmark: e.target.checked }; await saveSettings(); };
+      const bulk = async (on) => {
+        let n = 0;
+        for (const b of await db.all("bookmarks")) if (!b._remote && !!b.shared !== on) { b.shared = on; await db.put("bookmarks", b); n++; }
+        toast(on ? `${n} bookmarks team ke saath share` : `${n} bookmarks private`);
+        openBookmarks(search);
+      };
+      $("#bmShareAll") && ($("#bmShareAll").onclick = () => bulk(true));
+      $("#bmPrivAll") && ($("#bmPrivAll").onclick = () => bulk(false));
       $("#bmVis").onchange = async (e) => { S.bookmarksLayer.visible = e.target.checked; await db.kvSet("bookmarksVisible", e.target.checked); };
       let t;
       $("#bmSearch").oninput = (e) => { clearTimeout(t); t = setTimeout(() => openBookmarks(e.target.value).then(() => { const i = $("#bmSearch"); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }), 300); };

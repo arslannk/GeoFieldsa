@@ -4,7 +4,7 @@ import Point from "@arcgis/core/geometry/Point.js";
 import Polyline from "@arcgis/core/geometry/Polyline.js";
 import Circle from "@arcgis/core/geometry/Circle.js";
 import { db, uid } from "./db.js";
-import { S, WGS84, showSheet, saveSettings, highlight, zoomTo, toView, lineLength } from "./state.js";
+import { S, WGS84, showSheet, saveSettings, highlight, zoomTo, toView, lineLength, shareDefault } from "./state.js";
 import { $, $$, esc, toast, confirmDialog, promptDialog, fmtLength, fmtDuration, fmtDate, haversine, safeName, shareOrDownload } from "./util.js";
 import { layerAdd, layerUpdate, layerDelete } from "./fclasses.js";
 import { openFeatureForm } from "./features.js";
@@ -221,7 +221,7 @@ export async function stopRecording() {
   if (name === null) { resumeRecording(); return; }
   const t = {
     uid: r.uid, name: name.trim() || def, started_at: r.started_at, ended_at: Date.now(), duration_s: r.activeMs / 1000,
-    distance_m: lineLength(trackPolyline(r.points)) || r.distance_m, points: r.points, status: "done",
+    distance_m: lineLength(trackPolyline(r.points)) || r.distance_m, points: r.points, status: "done", shared: shareDefault("track"),
   };
   await db.put("tracks", t);
   await layerAdd("tracks", trackToGraphic(t), t.uid);

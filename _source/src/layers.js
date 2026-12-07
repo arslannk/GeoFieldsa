@@ -13,7 +13,7 @@ import * as rendererJsonUtils from "@arcgis/core/renderers/support/jsonUtils.js"
 import * as geomJsonUtils from "@arcgis/core/geometry/support/jsonUtils.js";
 import * as webMercatorUtils from "@arcgis/core/geometry/support/webMercatorUtils.js";
 import { db, uid } from "./db.js";
-import { S, WGS84, showSheet, closeSheet, zoomTo, saveSettings } from "./state.js";
+import { S, WGS84, showSheet, closeSheet, zoomTo, saveSettings, shareDefault } from "./state.js";
 import { $, $$, esc, toast, confirmDialog, fmtDate, shareOrDownload, safeName } from "./util.js";
 import {
   sortedFcs, saveFc, applyFcStyle, openSymbology, openFcSchema, openAttributeTable, openNewFcDialog, swatchHtml, rendererFor,
@@ -238,6 +238,7 @@ async function makeOfflineCopy(entry, onlyExtent) {
       id: `off-${uid()}`, kind: "esrijson", sourceId: entry.cfg.id, title: `${L.title} (offline)`, geometryType: L.geometryType,
       objectIdField: L.objectIdField, fields: L.fields.map((f) => f.toJSON()), renderer: L.renderer ? L.renderer.toJSON() : null,
       features: feats.map((f) => ({ attributes: f.attributes, geometry: f.geometry ? f.geometry.toJSON() : null })), created: Date.now(), visible: true,
+      shared: shareDefault("layer"),
     };
     await db.put("offline", rec);
     await addOfflineLayer(rec);
@@ -247,7 +248,15 @@ async function makeOfflineCopy(entry, onlyExtent) {
 }
 
 // ---------------------------------------------------------------- imported reference layers
+// sync pulled a new / changed / removed imported layer → rebuild just that layer
+export async function reloadOfflineLayer(id) {
+  const cur = S.offline.find((x) => x.rec.id === id);
+  if (cur) { S.map.remove(cur.layer); S.offline = S.offline.filter((x) => x !== cur); }
+  const rec = await db.get("offline", id);
+  if (rec && (rec.text || rec.features)) await addOfflineLayer(rec);
+}
 export async function addOfflineLayer(rec) {
+  if (!rec.text && !rec.features) return null; // team layer whose contents are still downloading
   let layer;
   if (rec.kind === "geojson") {
     const url = URL.createObjectURL(new Blob([rec.text], { type: "application/geo+json" }));
@@ -321,7 +330,7 @@ export async function openToc() {
       ${fcs.some((fc) => fc._remote) ? group("Team data (shared)", fcs.filter((fc) => fc._remote).map((fc) => row(`fc:${fc.id}`, fc.visible !== false, swatchHtml(fc.geometryType, fc.symbol), fc.name, `${GEOM_LABEL[fc.geometryType]} • ${counts[fc.id]} features • 👥 ${esc(fc._ownerName || "")}`)).join("")) : ""}
       ${S.bookmarksLayer ? group("Bookmarks", row("bookmarks", S.bookmarksLayer.visible, `<span style="color:#d97706;font-size:20px">★</span>`, "Bookmarks", "Saved places")) : ""}
       ${group("GPS tracks", row("tracks", S.tracksLayer.visible, `<svg viewBox="0 0 24 24" class="sw-ico"><path d="M3 18 L9 10 L14 15 L21 5" stroke="#c026d3" stroke-width="3" fill="none" stroke-dasharray="4 3"/></svg>`, "My Tracks", `${trackCount} tracks`))}
-      ${group("Imported layers", S.offline.map((o) => row(`off:${o.rec.id}`, o.layer.visible, o.rec.symbol ? swatchHtml(o.rec.geometryType, o.rec.symbol) : "▤", o.rec.title, `${o.rec.kind === "geojson" ? "Imported" : "Offline copy"} • ${fmtDate(o.rec.created)}`)).join(""))}
+      ${group("Imported layers", S.offline.map((o) => row(`off:${o.rec.id}`, o.layer.visible, o.rec.symbol ? swatchHtml(o.rec.geometryType, o.rec.symbol) : "▤", o.rec.title, `${o.rec._remote ? `👥 ${esc(o.rec._ownerName || "Team")} • ` : o.rec.shared ? "👥 Shared • " : ""}${o.rec.kind === "geojson" ? "Imported" : "Offline copy"} • ${fmtDate(o.rec.created)}`)).join(""))}
       ${group("ArcGIS services", extData.map((e) => row(`ext:${e.cfg.id}`, e.layer?.visible ?? false, e.cfg.kind === "team" ? "🛰" : "☁", e.cfg.title || e.cfg.url, e.error ? `⚠ ${esc(e.error)}` : esc(e.layer?.type || ""))).join(""))}
       ${group("Offline imagery", S.packs.map((p) => row(`pack:${p.rec.id}`, p.layer.visible, "🛰", p.rec.name, esc(packInfo(p.rec)))).join(""), `<button class="btn sm" id="tocDl">Download</button>`)}
       ${group("Online imagery", extImg.map((e) => row(`ext:${e.cfg.id}`, e.layer?.visible ?? false, "🌍", e.cfg.title || e.cfg.url, e.error ? `⚠ ${esc(e.error)}` : esc(e.layer?.type || ""))).join(""), `<button class="btn sm" id="tocSvc">+ Service</button>`)}
@@ -444,19 +453,27 @@ async function openLayerProps(key) {
       title: o.rec.title,
       onBack: back,
       html: `
+        ${o.rec._remote
+          ? `<div class="note">👥 <b>${esc(o.rec._ownerName || "Team member")}</b> ki shared imported layer. Symbology/labels aap apni device par badal sakte hain.</div>`
+          : `<label class="row" style="margin:4px 0 10px"><label class="switch"><input type="checkbox" id="lpTeam" ${o.rec.shared ? "checked" : ""}><span></span></label><span><b>Team ke saath share</b><br><span class="muted">On: ye layer (features ke saath) sab members ke map par aa jayegi.</span></span></label>`}
         <div class="grid2">
           <button class="btn" data-a="zoom">Zoom to layer</button>
           <button class="btn" data-a="table">Attribute table</button>
           <button class="btn" data-a="sym">Symbology</button>
           <button class="btn" data-a="labels">Labels</button>
           <button class="btn" data-a="edit">Editable class banayein</button>
-          <button class="btn danger" data-a="del">Remove</button>
+          ${o.rec._remote ? "" : `<button class="btn danger" data-a="del">Remove</button>`}
         </div>${opacityRow(o.layer.opacity)}
         <details class="meta-box" style="margin-top:12px" open><summary>Metadata</summary><div id="lpMeta" class="muted">…</div></details>`,
       bind: (el) => {
         import("./metadata.js").then(({ layerMetadataHtml }) => layerMetadataHtml(o.layer)).then((h) => { const m = $("#lpMeta"); if (m) m.outerHTML = h; });
         $("#lpOp").oninput = (e) => { o.layer.opacity = 1 - e.target.value / 100; $("#lpOpV").textContent = e.target.value; };
         $("#lpOp").onchange = async () => { o.rec.opacity = o.layer.opacity; await db.put("offline", o.rec); };
+        $("#lpTeam") && ($("#lpTeam").onchange = async (e) => {
+          o.rec.shared = e.target.checked;
+          await db.put("offline", o.rec);
+          toast(o.rec.shared ? "Layer team ke saath share hogi" : "Layer private");
+        });
         const act = {
           zoom: () => zoomTo(o.layer.fullExtent),
           table: () => openAttributeTable(o.layer, { title: o.rec.title, onBack: () => openLayerProps(key) }),

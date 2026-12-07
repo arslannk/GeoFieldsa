@@ -87,13 +87,15 @@ const dbp = openDB("geofield", 4, {
 // ---------------------------------------------------------------- team-sync change tracking
 // Every local write to these stores is stamped (_dirty/_mt) so sync.js can push it; deletes of
 // records that already reached the server leave a tombstone in "syncdel".
-export const SYNCED_STORES = ["fclasses", "features", "attachments", "tracks", "bookmarks"];
+export const SYNCED_STORES = ["fclasses", "features", "attachments", "tracks", "bookmarks", "offline"];
 const SYNCED = new Set(SYNCED_STORES);
-export const KEY_OF = { fclasses: "id", features: "uid", attachments: "id", tracks: "uid", bookmarks: "id" };
-export const DEVICE_LOCAL_KEYS = { fclasses: ["visible", "layerOpacity", "order"] };
+export const KEY_OF = { fclasses: "id", features: "uid", attachments: "id", tracks: "uid", bookmarks: "id", offline: "id" };
+export const DEVICE_LOCAL_KEYS = { fclasses: ["visible", "layerOpacity", "order"], offline: ["visible", "opacity"] };
+// big parts that travel through storage instead of the table row (imported layer contents)
+export const PAYLOAD_KEYS = { offline: ["text", "features"] };
 export function pushable(store, rec) {
   const out = {};
-  const skip = DEVICE_LOCAL_KEYS[store] || [];
+  const skip = [...(DEVICE_LOCAL_KEYS[store] || []), ...(PAYLOAD_KEYS[store] || [])];
   for (const [k, v] of Object.entries(rec)) if (k[0] !== "_" && k !== "blob" && !skip.includes(k)) out[k] = v;
   return out;
 }
@@ -107,7 +109,7 @@ async function trackedPut(store, value, key) {
     const old = await d.get(store, value[KEY_OF[store]]);
     if (value._remote || old?._remote) {
       // team member's record: only local styling may change, and it must survive the next pull
-      if (store === "fclasses" && old) value._styleLocal = 1;
+      if ((store === "fclasses" || store === "offline") && old) value._styleLocal = 1;
     } else {
       const changed = !old || JSON.stringify(pushable(store, old)) !== JSON.stringify(pushable(store, value));
       if (changed) { value._dirty = 1; value._mt = Date.now(); }

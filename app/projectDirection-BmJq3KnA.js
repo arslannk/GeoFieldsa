@@ -1,0 +1,1 @@
+import{bV as c,eq as f,eg as i,bJ as n,bu as m}from"./index-NEic1L8T.js";import{o as e}from"./projectVectorToVector-BE2h43yA.js";function q(r,b,t,a,$){c(o,r),f(s,r,b),e(o,t,o,$),e(s,t,s,$),i(a,s,o),n(a,a)}const o=m(),s=m();export{q as o};

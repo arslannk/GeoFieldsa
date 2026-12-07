@@ -1,5 +1,5 @@
 // Sharing: my location (works over SMS/WhatsApp even without the app), tracks as GPX/KML.
-import { S } from "./state.js";
+import { S, shareDefault } from "./state.js";
 import { $, esc, toast, fmtCoord, fmtLength, fmtDuration, fmtDate, safeName, choiceDialog, encodePolyline, decodePolyline, simplifyPath } from "./util.js";
 import { getCurrentFix } from "./gps.js";
 import { openCompass } from "./compass.js";
@@ -145,7 +145,7 @@ export async function openSharedTrack(encoded, name) {
         const { layerAdd } = await import("./fclasses.js");
         const { trackToGraphic } = await import("./gps.js");
         const now = Date.now();
-        const t = { uid: uid(), name: name || "Shared track", started_at: now, ended_at: now, duration_s: 0, distance_m: lineLength(line), points: pts.map((p) => [p[0], p[1], now, 0, null, 0]), status: "done", shared: true };
+        const t = { uid: uid(), name: name || "Shared track", started_at: now, ended_at: now, duration_s: 0, distance_m: lineLength(line), points: pts.map((p) => [p[0], p[1], now, 0, null, 0]), status: "done", shared: shareDefault("track") };
         await db.put("tracks", t);
         await layerAdd("tracks", trackToGraphic(t), t.uid);
         toast("Track save ho gaya (Track tab mein)");

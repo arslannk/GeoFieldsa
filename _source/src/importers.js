@@ -5,7 +5,7 @@ import * as webMercatorUtils from "@arcgis/core/geometry/support/webMercatorUtil
 import * as geomJsonUtils from "@arcgis/core/geometry/support/jsonUtils.js";
 import JSZip from "jszip";
 import { db, uid } from "./db.js";
-import { S, showSheet, closeSheet, measureOf, requestPersist } from "./state.js";
+import { S, showSheet, closeSheet, measureOf, requestPersist, shareDefault } from "./state.js";
 import { $, $$, esc, toast, fmtBytes } from "./util.js";
 import { importTilePackage, importMbtiles, importGeoTiff, addPackLayer, zoomToPack, sqlJs } from "./tiles.js";
 import { addOfflineLayer, openToc } from "./layers.js";
@@ -282,7 +282,7 @@ function splitByType(vec) {
 export async function addAsReference(part) {
   const color = PALETTE[(S.offline.length + 3) % PALETTE.length];
   const rec = {
-    id: `off-${uid().slice(0, 8)}`, kind: "geojson", title: part.name, geometryType: part.gtype, created: Date.now(), visible: true, source: part.meta || {},
+    id: `off-${uid().slice(0, 8)}`, kind: "geojson", title: part.name, geometryType: part.gtype, created: Date.now(), visible: true, source: part.meta || {}, shared: shareDefault("layer"),
     text: JSON.stringify({ type: "FeatureCollection", features: part.features.map((f, i) => ({ type: "Feature", id: i + 1, properties: f.properties || {}, geometry: f.geometry })) }),
     symbol: part.gtype === "point" ? { color, size: 9, marker: "circle", opacity: 1, outlineColor: "#ffffff", outlineWidth: 1.5 }
       : part.gtype === "polyline" ? { color, width: 2.5, lineStyle: "solid", opacity: 1 }
@@ -309,7 +309,7 @@ export async function addAsFeatureClass(part, fcName) {
   const color = PALETTE[S.fcs.size % PALETTE.length];
   const gt = part.gtype;
   const fc = {
-    id: `fc-${uid().slice(0, 8)}`, name: fcName, geometryType: gt, fields, created: Date.now(), order: Math.max(-1, ...sortedFcs().map((x) => x.order ?? 0)) + 1,
+    id: `fc-${uid().slice(0, 8)}`, name: fcName, geometryType: gt, fields, created: Date.now(), shared: shareDefault("fc"), order: Math.max(-1, ...sortedFcs().map((x) => x.order ?? 0)) + 1,
     labelField: null, renderer: { type: "simple" }, imported: true,
     crs: part.meta?.crs?.code && (await import("./crs.js")).getCrs(part.meta.crs.code) ? part.meta.crs.code : 4326,
     source: { kind: "import", format: part.meta?.format, file: part.meta?.file, crs: part.meta?.crs ? { code: part.meta.crs.code, name: part.meta.crs.name } : null, date: Date.now() },

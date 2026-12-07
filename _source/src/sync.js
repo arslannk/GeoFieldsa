@@ -1,12 +1,12 @@
 // Team sync engine: pushes this device's changes to the team server (Supabase) and pulls everything
 // the signed-in user may see (own data from other devices + what team members chose to share).
 // Offline-first: all edits land in IndexedDB first; sync runs whenever the network allows.
-import { db, SYNCED_STORES, KEY_OF, DEVICE_LOCAL_KEYS, pushable, onLocalChange } from "./db.js";
+import { db, SYNCED_STORES, KEY_OF, DEVICE_LOCAL_KEYS, PAYLOAD_KEYS, pushable, onLocalChange } from "./db.js";
 import * as cloud from "./cloud.js";
 import { S } from "./state.js";
 
-const TABLE = { fclasses: "gf_fclasses", features: "gf_features", attachments: "gf_attachments", tracks: "gf_tracks", bookmarks: "gf_bookmarks" };
-const STYLE_KEYS = ["symbol", "renderer", "labels", "labelField", "label", "layerOpacity"];
+const TABLE = { fclasses: "gf_fclasses", features: "gf_features", attachments: "gf_attachments", tracks: "gf_tracks", bookmarks: "gf_bookmarks", offline: "gf_layers" };
+const STYLE_KEYS = ["symbol", "renderer", "renderer2", "labels", "labelField", "label", "layerOpacity"];
 const OVERLAP_MS = 60_000;      // re-read a minute back so rows committed late are never missed
 const POLL_MS = 45_000;
 
@@ -15,6 +15,7 @@ export const sync = {
   pending: 0,          // local changes not yet on the server
   last: 0,             // last successful sync (ms)
   error: "",
+  live: false,         // instant-sync channel connected
   member: null,        // own gf_members row
   members: [],         // all members visible to me
   progress: "",
@@ -55,21 +56,56 @@ export async function syncNow({ full = false } = {}) {
   })();
   return running;
 }
+let loopStarted = false;
 export async function startSyncLoop() {
   await cloud.loadCloud();
+  if (loopStarted) {
+    if (cloud.isSignedIn()) { setState(navigator.onLine ? "idle" : "offline"); scheduleSync(500); connectLive(); }
+    return;
+  }
+  loopStarted = true;
   sync.members = (await db.kvGet("cloud.members", [])) || [];
   sync.member = await db.kvGet("cloud.member", null);
   sync.last = (await db.kvGet("sync.last", 0)) || 0;
   await countPending();
   let ct;
-  onLocalChange(() => { clearTimeout(ct); ct = setTimeout(countPending, 1500); scheduleSync(4000); });
+  onLocalChange(() => { clearTimeout(ct); ct = setTimeout(countPending, 1200); scheduleSync(1500); });
   window.addEventListener("online", () => scheduleSync(1500));
   window.addEventListener("offline", () => cloud.isSignedIn() && setState("offline"));
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") scheduleSync(1000); });
   clearInterval(pollTimer);
   pollTimer = setInterval(() => { if (document.visibilityState === "visible") scheduleSync(0); }, POLL_MS);
-  if (cloud.isSignedIn()) { setState(navigator.onLine ? "idle" : "offline"); scheduleSync(2500); }
-  else setState("off");
+  if (cloud.isSignedIn()) { setState(navigator.onLine ? "idle" : "offline"); scheduleSync(2500); connectLive(); }
+  else { setState("off"); disconnectLive(); }
+}
+
+// ---------------------------------------------------------------- instant sync (Supabase Realtime)
+// The server broadcasts a tiny "changed" ping on topic "geofield" after every write (setup.sql →
+// gf_ping); every open app then pulls straight away. Data never travels over this channel.
+let rt = null;
+let rtChannel = null;
+export async function connectLive() {
+  if (rt || !cloud.isSignedIn()) return;
+  try {
+    const { RealtimeClient } = await import("@supabase/realtime-js");
+    const c = cloud.cloudCfg();
+    rt = new RealtimeClient(`${c.url.replace(/^http/, "ws")}/realtime/v1`, {
+      params: { apikey: c.key },
+      accessToken: async () => (await cloud.accessToken().catch(() => null)) || c.key,
+      heartbeatIntervalMs: 25000,
+    });
+    rtChannel = rt.channel("geofield", { config: { broadcast: { self: false }, private: false } });
+    rtChannel.on("broadcast", { event: "changed" }, () => scheduleSync(600));
+    rtChannel.subscribe((status) => {
+      sync.live = status === "SUBSCRIBED";
+      emit();
+      if (status === "SUBSCRIBED") scheduleSync(800); // catch up on anything missed while disconnected
+    });
+  } catch (e) { console.warn("realtime", e); rt = null; }
+}
+export function disconnectLive() {
+  try { rtChannel?.unsubscribe(); rt?.disconnect(); } catch { /* */ }
+  rt = null; rtChannel = null; sync.live = false;
 }
 
 export async function countPending() {
@@ -87,16 +123,17 @@ async function runOnce(full) {
   try {
     const uid = me();
     // membership (approval) + names
-    const mine = await cloud.select("gf_members", `select=*&user_id=eq.${uid}`);
+    const mine = await cloud.select("gf_members", `select=user_id,name,approved&user_id=eq.${uid}`);
     sync.member = mine[0] || null;
     await db.kvSet("cloud.member", sync.member);
     if (!sync.member?.approved) { setState("pending", { error: "" }); return; }
-    sync.members = await cloud.selectAll("gf_members", "select=user_id,email,name,approved,is_admin,created_at&order=created_at.asc");
+    sync.members = await cloud.selectAll("gf_members", "select=user_id,name&order=user_id.asc");
     await db.kvSet("cloud.members", sync.members);
 
     await pushAll(uid);
     const changed = await pullAll(uid, full);
     await reconcile(uid, changed);
+    await retryLayerPayloads(changed);
     await refreshUi(changed);
     await autoDownloadMedia();
     sync.last = Date.now();
@@ -118,6 +155,7 @@ function toRow(store, rec, uid) {
   if (store === "features") return { ...base, id: rec.uid, fc_id: rec.fcId, share: rec.share || "inherit" };
   if (store === "attachments") return { ...base, id: rec.id, feature_uid: rec.featureUid, path: rec._path || null };
   if (store === "tracks") return { ...base, id: rec.uid, shared: !!rec.shared };
+  if (store === "offline") return { ...base, id: rec.id, shared: !!rec.shared, path: rec._path || null };
   return { ...base, id: rec.id, shared: !!rec.shared }; // bookmarks
 }
 async function pushAll(uid) {
@@ -144,6 +182,18 @@ async function pushAll(uid) {
           const cur = await db.get("attachments", a.id);
           if (cur) { cur._path = path; await db.rawPut("attachments", cur); }
         }
+      }
+    }
+    if (store === "offline") {
+      for (const l of dirty) {
+        if (l._path || !(l.text || l.features)) continue;
+        sync.progress = `Imported layer upload: ${l.title || l.id}…`; emit();
+        const path = `${uid}/layers/${l.id}.json`;
+        const body = JSON.stringify(Object.fromEntries(PAYLOAD_KEYS.offline.filter((k) => l[k] !== undefined).map((k) => [k, l[k]])));
+        await cloud.uploadObject(path, new Blob([body], { type: "application/json" }));
+        l._path = path;
+        const cur = await db.get("offline", l.id);
+        if (cur) { cur._path = path; await db.rawPut("offline", cur); }
       }
     }
     for (let i = 0; i < dirty.length; i += 200) {
@@ -190,6 +240,12 @@ function fromRow(store, row, uid, local) {
     rec.featureUid = row.feature_uid;
     rec._path = row.path;
     if (local?.blob && local._path === row.path) rec.blob = local.blob;
+  } else if (store === "offline") {
+    rec.shared = row.shared;
+    rec._path = row.path;
+    if (local && local._path === row.path) for (const k of PAYLOAD_KEYS.offline) if (local[k] !== undefined) rec[k] = local[k];
+    if (!own && local?._styleLocal) { for (const k of STYLE_KEYS) if (k in local) rec[k] = local[k]; rec._styleLocal = 1; }
+    for (const k of DEVICE_LOCAL_KEYS.offline) if (local && k in local) rec[k] = local[k];
   } else {
     rec.shared = row.shared;
   }
@@ -198,7 +254,7 @@ function fromRow(store, row, uid, local) {
 const localKey = (store, row, uid) => (store === "fclasses" && row.owner !== uid ? remoteFcId(row.owner, row.id) : row.id);
 
 async function pullAll(uid, full) {
-  const changed = { fcs: new Set(), tracks: false, bookmarks: false, attachments: new Set() };
+  const changed = { fcs: new Set(), tracks: false, bookmarks: false, attachments: new Set(), layers: new Set() };
   for (const store of SYNCED_STORES) {
     const curKey = `sync.cur.${store}.${uid}`;
     let cursor = full ? null : await db.kvGet(curKey, null);
@@ -220,6 +276,7 @@ async function pullAll(uid, full) {
       }
       if (local && local._synced && !local._dirty && local._mt === row.mt && store !== "fclasses" && !!local._remote === (row.owner !== uid)) continue; // nothing new
       const rec = fromRow(store, row, uid, local);
+      if (store === "offline" && !rec.text && !rec.features && rec._path) await fetchLayerPayload(rec);
       await db.rawPut(store, rec);
       markChanged(changed, store, rec, local);
     }
@@ -232,6 +289,7 @@ function markChanged(changed, store, rec, old) {
   else if (store === "features") { changed.fcs.add(rec.fcId); if (old?.fcId) changed.fcs.add(old.fcId); }
   else if (store === "attachments") changed.attachments.add(rec.featureUid);
   else if (store === "tracks") changed.tracks = true;
+  else if (store === "offline") changed.layers.add(rec.id);
   else changed.bookmarks = true;
 }
 
@@ -266,10 +324,26 @@ async function refreshUi(changed) {
   }
   if (changed.tracks) { const { reloadTracks } = await import("./gps.js"); await reloadTracks(); }
   if (changed.bookmarks) { const { reloadBookmarks } = await import("./bookmarks.js"); await reloadBookmarks(); }
-  if (fcIds.size || changed.tracks || changed.bookmarks) window.dispatchEvent(new CustomEvent("geofield:synced", { detail: changed }));
+  if (changed.layers.size) { const { reloadOfflineLayer } = await import("./layers.js"); for (const id of changed.layers) await reloadOfflineLayer(id); }
+  if (fcIds.size || changed.tracks || changed.bookmarks || changed.layers.size) window.dispatchEvent(new CustomEvent("geofield:synced", { detail: changed }));
 }
 
 // ---------------------------------------------------------------- media
+async function fetchLayerPayload(rec) {
+  try {
+    sync.progress = `Layer la rahe hain: ${rec.title || rec.id}…`; emit();
+    const j = JSON.parse(await (await cloud.downloadObject(rec._path)).text());
+    for (const k of PAYLOAD_KEYS.offline) if (j[k] !== undefined) rec[k] = j[k];
+  } catch (e) { console.warn("layer payload", rec.id, e.message); }
+}
+// layers whose contents could not be fetched during the pull (network blip) — retry
+async function retryLayerPayloads(changed) {
+  for (const r of await db.all("offline")) {
+    if (r.text || r.features || !r._path) continue;
+    await fetchLayerPayload(r);
+    if (r.text || r.features) { await db.rawPut("offline", r); changed.layers.add(r.id); }
+  }
+}
 const inflight = new Map();
 export async function ensureAttachmentBlob(att) {
   if (att.blob) return att;
@@ -339,6 +413,7 @@ export async function resetCursors() {
 }
 // Sign-out: remove team members' data from this device (own data stays).
 export async function dropRemoteData() {
+  disconnectLive();
   for (const store of SYNCED_STORES) for (const r of await db.all(store)) if (r._remote) await db.rawDel(store, r[KEY_OF[store]]);
   await resetCursors();
 }
