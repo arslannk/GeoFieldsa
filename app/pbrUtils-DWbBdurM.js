@@ -1,0 +1,1 @@
+import{b7 as a,gQ as l,gR as c}from"./index-GPR2--iD.js";function m({normalTexture:n,metallicRoughnessTexture:o,metallicFactor:e,roughnessFactor:u,emissiveTexture:t,emissiveFactor:r,occlusionTexture:s}){return n==null&&o==null&&t==null&&(r==null||a(r,c))&&s==null&&(u==null||u===1)&&(e==null||e===1)}const x=l(1,1,.5),g=l(0,.6,.2),T=l(0,1,.2);export{g as a,x as i,T as o,m as r};

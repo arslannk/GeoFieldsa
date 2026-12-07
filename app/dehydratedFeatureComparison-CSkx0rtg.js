@@ -1,1 +1,0 @@
-import{v as u,cw as t}from"./index-CvmZwoNo.js";function f(e,l){return e===l||e!=null&&l!=null&&u(e.spatialReference,l.spatialReference)&&e.x===l.x&&e.y===l.y&&e.z===l.z&&e.m===l.m}function m(e,l,a){return e===l||e!=null&&l!=null&&u(e.spatialReference,l.spatialReference)&&t(e.x,l.x,a)&&t(e.y,l.y,a)&&t(e.z??0,l.z??0,a)&&t(e.m??0,l.m??0,a)}export{m as a,f as i};

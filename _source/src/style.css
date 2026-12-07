@@ -246,3 +246,42 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
   #sheet { left: auto; right: 12px; width: 420px; bottom: calc(var(--nav-h) + var(--sab) + 12px); border-radius: 18px; max-height: 75%; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* ---------- v2 additions ---------- */
+.chip.live { background: #7c3aed; color: #fff; }
+.fab.txt { font: 800 14px/1 -apple-system, sans-serif; }
+.compass-fab svg { transition: transform .15s linear; }
+.add-fab {
+  position: absolute; left: calc(var(--sal) + 10px); bottom: calc(var(--nav-h) + var(--sab) + 14px); z-index: 5;
+  width: auto; height: 44px; padding: 0 14px 0 10px; display: flex; gap: 6px; align-items: center; border-radius: 22px;
+  background: var(--green); color: #fff; font: 700 14px/1 -apple-system, sans-serif;
+}
+#app:has(#sheet.open) .add-fab, body.is3d .add-fab, #app:has(#actionbar:not([hidden])) .add-fab, #app:has(#centerBox:not([hidden])) .add-fab { display: none; }
+arcgis-scene#scene { display: block; position: absolute; inset: 0; bottom: calc(var(--nav-h) + var(--sab)); }
+arcgis-scene#scene[hidden] { display: none; }
+.btn.on { background: var(--green); color: #fff; border-color: var(--green); }
+.sw-ico { width: 26px; height: 26px; }
+.sy-prev { width: 56px; height: 56px; border-radius: 12px; background: var(--bg-2); display: grid; place-items: center; flex: none; }
+.sy-prev .sw-ico { width: 40px; height: 40px; }
+input[type=color] { width: 100%; height: 44px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-2); padding: 4px; }
+.tbl-wrap { overflow: auto; max-height: 55vh; margin-top: 8px; border: 1px solid var(--line); border-radius: 10px; -webkit-overflow-scrolling: touch; }
+.tbl { border-collapse: collapse; font-size: 13px; width: max-content; min-width: 100%; }
+.tbl th, .tbl td { padding: 7px 9px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+.tbl th { position: sticky; top: 0; background: var(--bg-2); font-weight: 700; z-index: 1; }
+.tbl tbody tr:active, .tbl tr.sel { background: #dff3e8; }
+@media (prefers-color-scheme: dark) { .tbl tr.sel { background: #1d3b2c; } }
+.toc-group { margin-bottom: 12px; }
+.toc-head { display: flex; align-items: center; justify-content: space-between; font-size: 13px; font-weight: 800; color: var(--ink-2); margin: 10px 2px 6px; }
+.toc-item { gap: 8px; padding: 9px 10px; }
+.toc-item .gicon { width: 30px; height: 30px; }
+.compass-wrap { display: flex; flex-direction: column; }
+.compass-heading { text-align: center; }
+.compass-heading b { font: 800 44px/1 ui-monospace, Menlo, monospace; }
+.compass-heading span { display: block; font-weight: 700; color: var(--ink-2); margin-top: 2px; }
+.compass-dial { width: min(78vw, 320px); margin: 8px auto 0; color: var(--ink); }
+.compass-svg { width: 100%; height: auto; display: block; }
+#cpRose { transition: transform .12s linear; }
+.profile-box { background: var(--bg-2); border-radius: 12px; padding: 8px; color: var(--ink-2); }
+.profile-svg { width: 100%; height: 180px; display: block; }
+.stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tabs button.on { background: var(--green); color: #fff; }

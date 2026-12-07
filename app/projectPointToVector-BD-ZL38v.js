@@ -1,1 +1,0 @@
-import{aS as c,I as f,d7 as i,L as l,aV as u}from"./index-CvmZwoNo.js";function o(a,e,t,r){if(c(a.spatialReference,t))return s[0]=a.x,s[1]=a.y,s[2]=a.z??0,f(s,a.spatialReference,0,e,t,0);let n=i(a,t,r);return n?(e[0]=n.x,e[1]=n.y,e[2]=n.z??0,!0):!1}async function x(a,e,t,r){return await u(a.spatialReference,t,null,r),o(a,e,t)}const s=l();export{o as a,x as o};

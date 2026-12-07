@@ -1,1 +1,0 @@
-import{en as c,i7 as r,j2 as o,cT as s}from"./index-CvmZwoNo.js";function i(e,n={}){let{unit:a}=n,t=r(e).calculateLength2D(),u=o(e);return t&&a&&u&&(t=s(t,u,a)),t}function x(e,n={}){return c("json.lengthOperator","execute","lengthExecute"),i(e,n)}export{x as execute,i as lengthExecute};

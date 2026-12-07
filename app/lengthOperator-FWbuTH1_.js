@@ -1,0 +1,1 @@
+import{bT as r,bR as a,f2 as o,bU as c}from"./index-GPR2--iD.js";function l(e,u={}){let{unit:s}=u,t=r(e).calculateLength2D();if(t&&s){let n=a(e);t=o(t,n,s)}return t}function g(e,u={}){return c("lengthOperator","execute","lengthExecute"),l(e,u)}const h=!0,i=!0;export{g as execute,l as lengthExecute,h as lengthSupportsCurves,i as supportsCurves};

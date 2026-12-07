@@ -1,0 +1,1 @@
+import{r}from"./operatorContains-DoGnw2jK.js";import{lt as a,kj as o,bU as c}from"./index-GPR2--iD.js";function i(e,t){let n=a(e);return r(n.getGeometry(),o(t),n.getSpatialReference())}function f(e,t){return c("json.containsOperator","execute","containsExecute"),i(e,t)}export{i as containsExecute,f as execute};

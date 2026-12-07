@@ -1,0 +1,1 @@
+import{jp as r,ac as t,ad as s,b6 as e,ak as p}from"./index-GPR2--iD.js";let o=class extends r{constructor(a){super(a),this.sourcePoint=null,this.mapPoint=null}};t([s()],o.prototype,"sourcePoint",void 0),t([s({type:e})],o.prototype,"mapPoint",void 0),o=t([p("esri.layers.support.ControlPoint")],o);export{o as a};

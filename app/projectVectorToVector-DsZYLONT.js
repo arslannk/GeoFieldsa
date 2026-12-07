@@ -1,0 +1,1 @@
+import{as as l,fi as n,eO as i,af as o}from"./index-GPR2--iD.js";import{a as c}from"./projectPointToVector-ER9xiwfI.js";function t(e,r,f,s){return r==null||s==null||e.length<2?!1:l(r,s)?n(e,r,0,f,s,0,1):(a.x=e[0],a.y=e[1],a.z=e[2],a.spatialReference=r,c(a,f,s))}const a=i(0,0,0,o.WGS84);export{t as o};

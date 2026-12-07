@@ -1,1 +1,0 @@
-import{cR as r,cS as a,cT as c,en as o}from"./index-CvmZwoNo.js";function l(e,u={}){let{unit:n}=u,t=r(e).calculateLength2D();if(t&&n){let s=a(e);t=c(t,s,n)}return t}function g(e,u={}){return o("lengthOperator","execute","lengthExecute"),l(e,u)}const h=!0,i=!0;export{g as execute,l as lengthExecute,h as lengthSupportsCurves,i as supportsCurves};

@@ -1,0 +1,1 @@
+import{md as r,lt as o,kj as i,bU as u}from"./index-GPR2--iD.js";const a=new r;function s(e,t,n){return a.execute(e,t,n)}function c(e,t){let n=o(e);return s(n.getGeometry(),i(t),n.getSpatialReference())}function d(e,t){return u("json.disjointOperator","execute","disjointExecute"),c(e,t)}export{c as disjointExecute,d as execute};

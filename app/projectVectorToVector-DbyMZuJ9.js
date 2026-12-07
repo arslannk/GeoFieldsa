@@ -1,1 +1,0 @@
-import{aS as n,I as f,ae as o,aI as c}from"./index-CvmZwoNo.js";import{a as i}from"./projectPointToVector-BD-ZL38v.js";function t(a,r,s,l){return r==null||l==null||a.length<2?!1:n(r,l)?f(a,r,0,s,l,0,1):(e.x=a[0],e.y=a[1],e.z=a[2],e.spatialReference=r,i(e,s,l))}const e=o(0,0,0,c.WGS84);export{t as o};

@@ -1,0 +1,1 @@
+import{as as r,fi as i,fk as c,bh as l,ay as u}from"./index-GPR2--iD.js";function o(a,e,t,f){if(r(a.spatialReference,t))return s[0]=a.x,s[1]=a.y,s[2]=a.z??0,i(s,a.spatialReference,0,e,t,0);let n=c(a,t,f);return n?(e[0]=n.x,e[1]=n.y,e[2]=n.z??0,!0):!1}async function y(a,e,t,f){return await u(a.spatialReference,t,null,f),o(a,e,t)}const s=l();export{o as a,y as o};

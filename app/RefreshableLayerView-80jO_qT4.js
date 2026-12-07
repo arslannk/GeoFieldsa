@@ -1,0 +1,1 @@
+import{ac as t,ak as h,iP as o,ge as d,aa as l}from"./index-GPR2--iD.js";const f=s=>{let r=s,e=class extends r{initialize(){this.addHandles(o(()=>this.layer,"refresh",i=>{this.doRefresh(i.dataChanged).catch(a=>{d(a)||l.getLogger(this).error(a)})}),"RefreshableLayerView")}};return e=t([h("esri.views.layers.RefreshableLayerView")],e),e};export{f as a};

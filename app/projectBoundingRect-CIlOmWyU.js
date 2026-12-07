@@ -1,1 +1,0 @@
-import{v as f,H as l,I as u,L as m}from"./index-CvmZwoNo.js";function e(r,n,t,s){return r==null?!1:f(n,s)?(l(t,r),!0):(a[0]=r[0],a[1]=r[1],a[2]=0,!u(a,n,0,a,s,0)||(t[0]=a[0],t[1]=a[1],a[0]=r[2],a[1]=r[3],a[2]=0,!u(a,n,0,a,s,0))?!1:(t[2]=a[0],t[3]=a[1],!0))}const a=m();export{e as i};

@@ -1,0 +1,1 @@
+import{ib as s,h5 as u}from"./index-GPR2--iD.js";import{f as p}from"./queryTopFeatures-C1GkJ0ec.js";import n from"./TopFeaturesQuery-BxqL29ZG.js";async function l(r,o,t,a,e){let m=s(r),f={...a},{data:i}=await p(m,n.from(o),t,f,e);return u.fromJSON(i)}export{l as executeTopFeaturesQuery};

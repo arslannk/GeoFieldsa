@@ -1,1 +1,0 @@
-import{a9 as i,ab as h,h9 as o,h6 as d,q as l}from"./index-CvmZwoNo.js";const n=s=>{let r=s,e=class extends r{initialize(){this.addHandles(o(()=>this.layer,"refresh",t=>{this.doRefresh(t.dataChanged).catch(a=>{d(a)||l.getLogger(this).error(a)})}),"RefreshableLayerView")}};return e=i([h("esri.views.layers.RefreshableLayerView")],e),e};export{n as a};

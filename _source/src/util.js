@@ -142,3 +142,30 @@ export async function shareOrDownload(blob, filename) {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
+
+// Pick one of several options (modal). Resolves to the chosen value or null.
+export function choiceDialog(title, options) {
+  return new Promise((resolve) => {
+    $("#modalTitle").textContent = title;
+    $("#modalBody").innerHTML = `<div class="stack">${options.map((o, i) => `<button class="btn" data-i="${i}">${esc(o.label)}</button>`).join("")}</div>`;
+    $$("#modalBody [data-i]").forEach((b) => (b.onclick = () => { $("#modal").hidden = true; resolve(options[+b.dataset.i].value); }));
+    const box = $("#modalActions");
+    box.innerHTML = "";
+    const c = document.createElement("button");
+    c.className = "btn";
+    c.textContent = "Cancel";
+    c.onclick = () => { $("#modal").hidden = true; resolve(null); };
+    box.appendChild(c);
+    $("#modal").hidden = false;
+  });
+}
+
+export function bearing(lon1, lat1, lon2, lat2) {
+  const toR = Math.PI / 180, toD = 180 / Math.PI;
+  const y = Math.sin((lon2 - lon1) * toR) * Math.cos(lat2 * toR);
+  const x = Math.cos(lat1 * toR) * Math.sin(lat2 * toR) - Math.sin(lat1 * toR) * Math.cos(lat2 * toR) * Math.cos((lon2 - lon1) * toR);
+  return (Math.atan2(y, x) * toD + 360) % 360;
+}
+export function cardinal(deg) {
+  return ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"][Math.round(((deg % 360) + 360) % 360 / 22.5) % 16];
+}
