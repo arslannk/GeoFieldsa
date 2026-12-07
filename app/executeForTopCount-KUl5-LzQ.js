@@ -1,0 +1,1 @@
+import{io as e}from"./index-bsOGDsUk.js";import{h as i}from"./queryTopFeatures-C6YY52we.js";import n from"./TopFeaturesQuery-Cg_2qnUx.js";async function u(o,r,t,a){let m=e(o);return(await i(m,n.from(r),{...t},a)).data.count}export{u as executeForTopCount};

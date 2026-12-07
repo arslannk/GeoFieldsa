@@ -1,1 +1,0 @@
-import{k8 as t}from"./index-CqAIUBfZ.js";class s{getOperatorType(){return 10205}accelerateGeometry(e,r,n){return!1}canAccelerateGeometry(e){return!1}supportsCurves(){return!0}execute(e,r){return t(e)}}export{s as OperatorCentroid2D};

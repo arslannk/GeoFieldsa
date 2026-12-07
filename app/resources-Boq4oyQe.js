@@ -1,0 +1,1 @@
+import{_ as a,bj as l}from"./index-bsOGDsUk.js";import{t as r}from"./image-Be66402V.js";async function s(t){let i=a(()=>import("./mask-svg-BZIDpTf0.js"),[],import.meta.url),o=a(()=>import("./overlay-svg-DKwEt0oU.js"),[],import.meta.url),_=r((await i).default,{signal:t}),e=r((await o).default,{signal:t}),m={mask:await _,overlay:await e};return l(t),m}export{s as n};

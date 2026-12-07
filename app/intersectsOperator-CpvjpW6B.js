@@ -1,0 +1,1 @@
+import{r as n}from"./operatorIntersects-BT9rYNBf.js";import{c3 as s,lE as c,ku as o}from"./index-bsOGDsUk.js";import"./OperatorIntersects-DUEGOJ4I.js";function a(e,t){let r=c(e);return n(r.getGeometry(),o(t),r.getSpatialReference())}function p(e,t){return s("json.intersectsOperator","execute","intersectsExecute"),a(e,t)}export{p as execute,a as intersectsExecute};

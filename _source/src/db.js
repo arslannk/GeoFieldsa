@@ -27,6 +27,18 @@ export function starterClasses(categories = DEFAULT_CATEGORIES) {
 const FC_BY_GTYPE = { point: "fc-points", polyline: "fc-lines", polygon: "fc-polygons" };
 
 const dbp = openDB("geofield", 4, {
+  // Another open copy of GeoField (old version in a Safari tab / home-screen app) keeps the database
+  // on the previous version: ask the user to close it instead of hanging on the splash screen.
+  blocked() {
+    const el = document.querySelector("#splash .splash-text");
+    const msg = "GeoField ki koi aur tab / window khuli hai (purana version). Usay band karein, ye screen khud aage chalegi.";
+    if (el) el.textContent = msg;
+  },
+  // A newer version opened elsewhere: let it upgrade, then reload this copy.
+  blocking() {
+    dbp.then((d) => d.close());
+    setTimeout(() => location.reload(), 300);
+  },
   async upgrade(db, oldVersion, _newVersion, tx) {
     if (oldVersion < 1) {
       db.createObjectStore("features", { keyPath: "uid" });

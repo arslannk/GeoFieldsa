@@ -1,1 +1,0 @@
-import{OperatorDistance as p}from"./OperatorDistance-C9HMhnXo.js";import{c2 as n,c0 as u,fd as i}from"./index-CqAIUBfZ.js";const o=new p;function m(e,s,a={}){let{unit:r}=a,t=o.execute(n(e),n(s),null);if(t&&r){let c=u(e);t=i(t,c,r)}return t}o.supportsCurves();export{m as o};
