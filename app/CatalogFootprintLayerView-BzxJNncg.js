@@ -1,0 +1,1 @@
+import{as as t,at as r}from"./index-B-PvzHK8.js";import{G as s}from"./FeatureLikeLayerView-CeEQ4h8W.js";class a extends s{constructor(){super(...arguments),this.layer=null}get updateSuspended(){let e=this.parent?.dynamicGroupLayerView;return this.suspended&&(!e||e.suspended===!0)}}t([r()],a.prototype,"updateSuspended",null);export{a as r};

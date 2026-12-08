@@ -1,0 +1,1 @@
+import{mx as u,my as c,mz as m,mA as o}from"./index-B-PvzHK8.js";class p{supportsCurves(){return!0}getOperatorType(){return 1}execute(e,r,t,a,s){return u(e,r,t,a,s)}isValidDE9IM(e){return c(e)===0}accelerateGeometry(e,r,t){return m(e,r,t)}canAccelerateGeometry(e){return o(e)}}export{p as OperatorRelate};

@@ -1,0 +1,1 @@
+import{c7 as c,kx as r,lF as o,fh as s}from"./index-B-PvzHK8.js";function l(e,n={}){let{unit:a}=n,t=r(e).calculateLength2D(),u=o(e);return t&&a&&u&&(t=s(t,u,a)),t}function h(e,n={}){return c("json.lengthOperator","execute","lengthExecute"),l(e,n)}export{h as execute,l as lengthExecute};

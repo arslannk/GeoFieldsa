@@ -1,0 +1,1 @@
+import{cr as t,as as s,at as a,aA as o}from"./index-B-PvzHK8.js";let e=class extends t{constructor(r){super(r),this.gpuResult=null}};s([a({constructOnly:!0,clonable:"reference"})],e.prototype,"gpuResult",void 0),e=s([o("esri.views.3d.layers.VoxelGraphic")],e);export{e as i};

@@ -1,0 +1,1 @@
+import{dg as c,dV as u}from"./index-B-PvzHK8.js";const t=new c;function l(e,r){return t.accelerateGeometry(e,r,1)}function f(e,r,n){return t.execute(e,r,n,null)}function i(e,r,n,o){let a=t.executeMany(new u(e),new u([r]),n,null,o);return Array.from(a)}function p(){return t.supportsCurves()}export{l as accelerateGeometry,f as execute,i as executeMany,p as supportsCurves};
